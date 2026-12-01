@@ -134,7 +134,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 @Field static final String APP_NAME = 'SignalBricks Telemetry'
-@Field static final String APP_VERSION = '1.9.5'
+@Field static final String APP_VERSION = '1.9.6'
 @Field static final String SB_PORTAL_URL = 'https://app.signalbricks.co'
 // Public OAuth client (this source is public): no client secret. Each connect
 // is protected by PKCE (S256) plus a signed-in SignalBricks admin's consent.
@@ -249,7 +249,9 @@ import javax.crypto.spec.SecretKeySpec
     battery: 'number', temperature: 'number', humidity: 'number', illuminance: 'number',
     contact: ['open', 'closed'], motion: ['active', 'inactive'], acceleration: ['active', 'inactive'], water: ['wet', 'dry'],
     smoke: ['clear', 'detected', 'tested'], carbonMonoxide: ['clear', 'detected', 'tested'], tamper: ['clear', 'detected'],
-    presence: ['present', 'not present'], switch: ['on', 'off'], lock: REPORT_LOCK_STATES,
+    presence: ['present', 'not present'], switch: ['on', 'off'],
+    // Same as REPORT_LOCK_STATES: the hub's Groovy can't refer to another @Field here.
+    lock: ['locked', 'unlocked', 'unlocked with timeout', 'unknown', 'jammed'],
 ]
 // A new or changed app announcement is reported this long after it arrives.
 @Field static final int APP_INFO_REPORT_DELAY_SECONDS = 60
