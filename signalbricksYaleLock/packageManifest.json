@@ -1,0 +1,18 @@
+{
+	"packageName": "SignalBricks Yale Lock",
+	"author": "Chris Ogden",
+	"version": "0.3.0",
+	"minimumHEVersion": "2.2.4",
+	"dateReleased": "2026-12-08",
+	"documentationLink": "https://github.com/spinrag/hubitat/blob/main/signalbricksYaleLock/README.md",
+	"releaseNotes": "0.3.0 - Renamed SignalBricks Yale Lock. Adds first-generation Yale Assure locks: the Assure Lever (YRL216-ZW2) and the Assure SL with the older Z-Wave module. Lock settings a model doesn't have, such as the door position sensor and eco mode, are never read or written to it, and setting ranges follow the model. Hubs on the hand-installed Yale DPS Lock driver: install this package, then on each lock's device page choose SignalBricks Yale Lock as Type, Save and click Configure; the codes on the lock stay. Then remove the old driver.\n0.2.6 - First published version: the driver as installed by hand.",
+	"drivers": [
+		{
+			"id": "e776c8f2-b090-4751-80f4-2d9fb57a0608",
+			"name": "SignalBricks Yale Lock",
+			"namespace": "signalbricks",
+			"location": "https://raw.githubusercontent.com/spinrag/hubitat/main/signalbricksYaleLock/driver.groovy",
+			"required": true
+		}
+	]
+}
