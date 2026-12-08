@@ -74,10 +74,10 @@ Sends lock, contact, temperature, humidity and battery events to SignalBricks. R
 ---
 
 ### 🔹 [SignalBricks Yale Lock](signalbricksYaleLock/README.md) — *driver*
-Z-Wave driver for Yale nexTouch and Yale Assure Lock 2 locks. Derived from [Yale Assure Lock 2](https://github.com/sleuth255/Yale_YRD4xx_Hubitat_driver) by Trunzoc/Sleuth (Apache 2.0).
+Z-Wave driver for Yale nexTouch, Yale Assure Lock 2 and first-generation Yale Assure locks (formerly **Yale DPS Lock**; hubs on that driver switch each lock's Type, and its codes stay). Derived from [Yale Assure Lock 2](https://github.com/sleuth255/Yale_YRD4xx_Hubitat_driver) by Trunzoc/Sleuth (Apache 2.0).
 
 - Lock Codes: set, change and delete codes, Get Codes; never clears or rewrites codes on install, Configure or a driver switch
-- Door position sensor as a contact sensor, lock settings as preferences
+- Door position sensor as a contact sensor, lock settings as preferences; settings a model doesn't have are never written
 - Never logs a PIN
 
 📂 [`signalbricksYaleLock`](signalbricksYaleLock/)

@@ -1,6 +1,6 @@
-def getDriverVersion() { return "0.2.6" }	// **** DEVICE DRIVER VERSION.
+def getDriverVersion() { return "0.3.0" }	// **** DEVICE DRIVER VERSION.
 /*
- * 	Yale DPS Lock, version 0.2.6
+ * 	SignalBricks Yale Lock, version 0.3.0
  *   Derived from "Yale Assure Lock 2" version 1.07
  *
  *  Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except
@@ -15,7 +15,8 @@ def getDriverVersion() { return "0.2.6" }	// **** DEVICE DRIVER VERSION.
  *  Original: "Yale Assure Lock 2" v1.07 by Trunzoc/Sleuth (namespace Sleuth255),
  *  https://github.com/sleuth255/Yale_YRD4xx_Hubitat_driver
  *
- *  MODIFIED by SignalBricks (Spinrag, LLC), 2026, as "Yale DPS Lock":
+ *  MODIFIED by SignalBricks (Spinrag, LLC), 2026, as "Yale DPS Lock", renamed
+ *  "SignalBricks Yale Lock" in 0.3.0:
  *  - renamed; added Yale nexTouch fingerprints
  *  - door position sensor: configuration parameter 19 preference and read-back (dpsEnabled),
  *    contact from Access Control notifications 0x16/0x17, legacy alarm type 43 and, once the
@@ -29,6 +30,8 @@ def getDriverVersion() { return "0.2.6" }	// **** DEVICE DRIVER VERSION.
  *    mode, one-touch locking, eco mode): each preference mirrors the lock's value read back,
  *    and only a change from it is written; queued around code commands and reads;
  *    tamper alert; health check (ping); alarm 131 (keypad code refused) is never an unlock
+ *  - first-generation Yale Assure fingerprints (YRL216-ZW2, older Yale module); configuration
+ *    parameters a model doesn't have are never read or written, with Yale's ranges per model
  */
 
 import groovy.json.JsonOutput
@@ -56,6 +59,15 @@ import java.util.concurrent.TimeUnit
 @Field static final List ONOFF_PARAMS = [2, 11, 19, 21]
 // Numeric parameters: lowest and highest value
 @Field static final Map CONFIG_RANGES = [3: [5, 255], 4: [1, 7], 7: [10, 180]]
+// First-generation Yale Assure modules, by product type: the parameters they have (from Yale's
+// Z-Wave parameter lists), those only read, never written, and their ranges. No door position
+// sensor (19) or eco mode (21). Any other product type: every parameter, CONFIG_RANGES
+@Field static final Map MODELS = [
+    // YRL216-ZW2 Assure Lever, Z-Wave Plus
+    0x800B: [params: [1, 2, 3, 4, 7, 8, 11], readOnly: [], ranges: [3: [10, 127], 4: [3, 10], 7: [10, 127]]],
+    // Older (not Z-Wave Plus) Yale module, such as on the Assure SL: no one-touch locking
+    0x0004: [params: [1, 2, 3, 4, 7, 8], readOnly: [7], ranges: [3: [10, 127], 4: [3, 10], 7: [10, 127]]],
+]
 @Field static final Map MODES = [normal: 0, vacation: 1, privacy: 2]
 // Yale numbers the sound levels by model: commercial (product type 0x80xx, such as nexTouch)
 // from high, residential from silent
@@ -64,6 +76,9 @@ import java.util.concurrent.TimeUnit
 // Product types with a known sound encoding (the fingerprints); any other: not written
 @Field static final List COMMERCIAL_PRODS = [0x8001, 0x8008]
 @Field static final List RESIDENTIAL_PRODS = [0x8104]
+// First-generation Assure: 1 is high, 3 silent; 2 (low) only on models with spoken prompts
+@Field static final Map SOUND_TWO_LEVEL = [high: 1, silent: 3]
+@Field static final List TWO_LEVEL_PRODS = [0x800B, 0x0004]
 // Yale Assure Lock 2 Touch modules (fingerprint reader), device ids as Hubitat stores them (decimal):
 // 0x09D1..0x09D5 and 0x49D1..0x49D5 of the fingerprints
 @Field static final List FINGERPRINT_IDS = [0x09D1, 0x09D2, 0x09D3, 0x09D5, 0x49D1, 0x49D2, 0x49D3, 0x49D5]
@@ -108,7 +123,7 @@ import java.util.concurrent.TimeUnit
 @Field static final ConcurrentHashMap CODE_STATE = new ConcurrentHashMap()
 
 metadata {
-    definition (name: "Yale DPS Lock", namespace: "signalbricks", author: "SignalBricks (based on Yale Assure Lock 2 by Trunzoc/Sleuth)") {
+    definition (name: "SignalBricks Yale Lock", namespace: "signalbricks", author: "SignalBricks (based on Yale Assure Lock 2 by Trunzoc/Sleuth)") {
         capability "Actuator"
         capability "Sensor"
         capability "Lock"
@@ -140,6 +155,8 @@ metadata {
                                       description: "Vacation and privacy disable the keypad: no code, guest or other, opens the lock"]]
         command "setSound", [[name: "Level*", type: "ENUM", constraints: ["high", "low", "silent"]]]
 
+        fingerprint mfr: "0129", prod: "800B", deviceId: "0F00", deviceJoinName: "Yale Assure Lever keypad Z-Wave Plus (YRL216-ZW2)"
+        fingerprint mfr: "0129", prod: "0004", deviceId: "0800", deviceJoinName: "Yale Assure SL, older Z-Wave module"
         fingerprint mfr: "0129", prod: "8001", deviceId: "0B00", deviceJoinName: "Yale nexTouch wireless touchscreen (NTB610)"
         fingerprint mfr: "0129", prod: "8008", deviceId: "0A00", deviceJoinName: "Yale nexTouch (AUR-NTM-62)"
         fingerprint mfr: "0129", prod: "8104", deviceId: "05D3", deviceJoinName: "Yale Assure Lock 2 push button ZW2 module (YRD430)"
@@ -165,11 +182,13 @@ metadata {
         // and Save Preferences writes only those changed from it. Blank until the first read-back
         input name: "dpsMode", type: "enum", title: "Door position sensor (parameter 19)", options: [["on": "On"], ["off": "Off"]]
         input name: "cfgAutoRelock", type: "enum", title: "Auto-relock (parameter 2)", options: [["on": "On"], ["off": "Off"]]
-        input name: "cfgAutoRelockTime", type: "number", title: "Auto-relock time, seconds (parameter 3)", range: "5..255"
+        input name: "cfgAutoRelockTime", type: "number", title: "Auto-relock time, seconds (parameter 3)", range: "5..255",
+            description: "5 to 255; first-generation Assure 10 to 127"
         input name: "cfgSound", type: "enum", title: "Sound (parameter 1)", options: [["high": "High"], ["low": "Low"], ["silent": "Silent"]]
-        input name: "cfgWrongCodeLimit", type: "number", title: "Wrong-code limit (parameter 4)", range: "1..7",
-            description: "Wrong codes in a row before the keypad locks out"
-        input name: "cfgWrongCodeLockout", type: "number", title: "Keypad lockout after wrong codes, seconds (parameter 7)", range: "10..180"
+        input name: "cfgWrongCodeLimit", type: "number", title: "Wrong-code limit (parameter 4)", range: "1..10",
+            description: "Wrong codes in a row before the keypad locks out (1 to 7; first-generation Assure 3 to 10)"
+        input name: "cfgWrongCodeLockout", type: "number", title: "Keypad lockout after wrong codes, seconds (parameter 7)", range: "10..180",
+            description: "10 to 180; first-generation Assure 10 to 127"
         input name: "cfgOneTouch", type: "enum", title: "One-touch locking (parameter 11)", options: [["on": "On"], ["off": "Off"]]
         input name: "cfgEcoMode", type: "enum", title: "Eco mode (parameter 21)", options: [["on": "On"], ["off": "Off"]],
             description: "Ignored on locks that don't answer parameter 21 (ecoMode unsupported)"
@@ -292,7 +311,7 @@ def refresh() {
         zwave.batteryV1.batteryGet(),
     ])
     withCodeLock {
-        REFRESH_PARAMS.each { queueConfig(it as int, null) }
+        REFRESH_PARAMS.findAll { paramSupported(it as int) }.each { queueConfig(it as int, null) }
         flushConfig()
     }
 }
@@ -330,6 +349,40 @@ private void initAttributes() {
     sendEvent(name: "minCodeLength", value: 4)
     sendEvent(name: "maxCodeLength", value: 8)
     if (device.currentValue("tamper") == null) sendEvent(name: "tamper", value: "clear")
+    if (!paramSupported(DPS_PARAM) && device.currentValue("dpsEnabled") != "false") {
+        sendEvent(name: "dpsEnabled", value: "false", descriptionText: "${device.displayName} has no door position sensor parameter")
+    }
+    if (!paramSupported(ECO_PARAM) && device.currentValue("ecoMode") != "unsupported") {
+        sendEvent(name: "ecoMode", value: "unsupported", descriptionText: "${device.displayName} eco mode is not supported")
+    }
+}
+
+// The lock's product type from the device data (Hubitat stores it in decimal, such as 32769;
+// 0x8001 is accepted too). Four bare digits could be hex or decimal: only when both read the same
+private Integer productType() {
+    String raw = device.getDataValue("deviceType")?.toString()?.trim()
+    if (!raw) return null
+    if (raw ==~ /(?i)0x[0-9a-f]{1,4}/) return Integer.parseInt(raw.substring(2), 16)
+    if (!(raw ==~ /\d{1,5}/)) return null
+    if (raw.length() == 4 && Integer.parseInt(raw, 16) != raw.toInteger()) return null
+    return raw.toInteger()
+}
+
+// A configuration parameter the lock has; true on any model not listed in MODELS
+private boolean paramSupported(int param) {
+    Map m = MODELS[productType()] as Map
+    return m == null || param in (m.params as List)
+}
+
+private boolean paramWritable(int param) {
+    Map m = MODELS[productType()] as Map
+    return paramSupported(param) && !(param in ((m?.readOnly ?: []) as List))
+}
+
+// Lowest and highest value of a numeric parameter on this model
+private List configRange(int param) {
+    Map m = MODELS[productType()] as Map
+    return ((m?.ranges as Map)?.get(param) ?: CONFIG_RANGES[param]) as List
 }
 
 // --- Lock settings (configuration parameters) ---
@@ -351,13 +404,24 @@ private void queueSettings(boolean configure) {
     if (noEco && settings.cfgEcoMode) logInfo "${device.displayName}: eco mode preference ignored: this lock does not answer parameter 21"
     Map chosen = [:]
     CONFIG_PREFS.each { param, pref ->
+        if (!paramWritable(param as int)) {
+            // Said only for a value set by hand (a read-only setting's preference mirrors the lock)
+            Integer last = lastRead(param as int)
+            String c = pref && settings[pref] != null ? "${settings[pref]}".trim() : ""
+            boolean supported = paramSupported(param as int)
+            if (c && (!supported || (last != null && c != "${mirrorValue(param as int, last)}"))) {
+                logInfo "${device.displayName}: ${CONFIG_LABELS[param]}: ${supported ? 'read only' : 'not supported'} on this lock; not written"
+            }
+            return
+        }
         if (noEco && param == ECO_PARAM) return
         chosen[param] = pref ? changedByte(param as int, settings[pref]) : null
     }
     Map q = [:]
-    old.each { k, v -> if (v != null && chosen[k] == null && !(noEco && k == ECO_PARAM)) q[k] = v }
+    old.each { k, v -> if (v != null && chosen[k] == null && paramWritable(k as int) && !(noEco && k == ECO_PARAM)) q[k] = v }
     cs().configQueue = q
     CONFIG_PREFS.each { param, pref ->
+        if (!paramSupported(param as int)) return
         if (noEco && param == ECO_PARAM) {
             if (configure) queueConfig(ECO_PARAM, null)
             return
@@ -419,7 +483,7 @@ private Integer encodeChoice(int param, choice) {
     if (param in ONOFF_PARAMS) return [on: 255, enabled: 255, off: 0, disabled: 0][c] as Integer
     if (param == MODE_PARAM) return MODES[c] as Integer
     if (param == SOUND_PARAM) return soundEncoding()?.get(c) as Integer
-    List range = CONFIG_RANGES[param] as List
+    List range = configRange(param)
     Integer n = c ==~ /\d+(\.0+)?/ ? (c as BigDecimal).intValue() : null
     return n != null && n >= (range[0] as int) && n <= (range[1] as int) ? n : null
 }
@@ -438,17 +502,13 @@ private Integer configByte(int param, choice) {
     return v
 }
 
-// Sound encoding by model, from the product type in the device data (Hubitat stores it in
-// decimal, such as 32769; 0x8001 is accepted too). Only the fingerprinted product types are
-// known; anything else, or a bare 4-digit value (hex or decimal?), is null
+// Sound encoding by model, from the product type. Only the fingerprinted product types are
+// known; anything else is null
 private Map soundEncoding() {
-    String raw = device.getDataValue("deviceType")?.toString()?.trim()
-    if (!raw) return null
-    Integer prod = null
-    if (raw ==~ /(?i)0x[0-9a-f]{4}/) prod = Integer.parseInt(raw.substring(2), 16)
-    else if (raw ==~ /\d{5}/) prod = raw.toInteger()
+    Integer prod = productType()
     if (prod in COMMERCIAL_PRODS) return SOUND_COMMERCIAL
     if (prod in RESIDENTIAL_PRODS) return SOUND_RESIDENTIAL
+    if (prod in TWO_LEVEL_PRODS) return SOUND_TWO_LEVEL
     return null
 }
 
@@ -464,6 +524,10 @@ private void queueConfig(int param, Integer value) {
 // else schedules another try
 private void flushConfig() {
     Map q = cs().configQueue as Map
+    if (!q) return
+    // Never a Get for a parameter the model doesn't have, nor a Set for one it only reads
+    q = q.findAll { k, v -> paramSupported(k as int) }.collectEntries { k, v -> [(k): paramWritable(k as int) ? v : null] }
+    cs().configQueue = q
     if (!q) return
     int wait = configWait()
     if (wait > 0) {
@@ -568,9 +632,9 @@ private def configShown(int param, int value) {
         Map enc = soundEncoding()
         // Low is 2 on every model; high and silent need the model
         if (enc == null) return value == 2 ? "low" : "unknown"
-        return enc.find { k, v -> v == value }?.key ?: "unknown"
+        return enc.find { k, v -> v == value }?.key ?: (value == 2 ? "low" : "unknown")
     }
-    List range = CONFIG_RANGES[param] as List
+    List range = configRange(param)
     return value >= (range[0] as int) && value <= (range[1] as int) ? value : "unknown"
 }
 
@@ -579,6 +643,10 @@ private def configShown(int param, int value) {
 private void configCommand(Map writes) {
     withCodeLock {
         writes.each { param, value ->
+            if (!paramWritable(param as int)) {
+                log.warn "${device.displayName}: ${CONFIG_LABELS[param]} can't be set on this lock; not sent"
+                return
+            }
             Integer last = settledValue(param as int)
             if (last != null && last == (value as Integer)) logInfo "${device.displayName}: ${CONFIG_LABELS[param]} is already ${value}; not sent"
             else queueConfig(param as int, value as Integer)
@@ -629,6 +697,11 @@ def setSound(level) {
 // --- Z-Wave parsing ---
 
 def parse(String description) {
+    // A lock switched from another driver may have no codeLength until Configure
+    if (cs().codeLengthChecked == null) {
+        cs().codeLengthChecked = true
+        ensureCodeLength()
+    }
     if (settings.traceEnable) logTrace "parse: ${safeRaw(description)}"
     def cmd = zwave.parse(description, CC_VERSIONS)
     if (cmd) zwaveEvent(cmd)
@@ -991,6 +1064,7 @@ private void setContact(String value, String source) {
 // --- Lock Codes ---
 
 def setCode(codePosition, pinCode, name = null) {
+    ensureCodeLength()
     Integer slot = "${codePosition}".isInteger() ? "${codePosition}".toInteger() : null
     String pin = pinCode?.toString()?.trim()
     String codeName = name?.toString()?.trim() ?: "code #${slot ?: codePosition}"
@@ -1241,6 +1315,7 @@ private void maybeResume() {
 // the lock reports something different; an unreadable one is replaced once, at the end of a
 // read in which every slot answered. lockCodes is sent once more when the read is done.
 def getCodes() {
+    ensureCodeLength()
     withCodeLock { startRead() }
 }
 
