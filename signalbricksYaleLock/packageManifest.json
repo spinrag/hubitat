@@ -1,0 +1,18 @@
+{
+	"packageName": "SignalBricks Yale Lock",
+	"author": "Chris Ogden",
+	"version": "0.2.6",
+	"minimumHEVersion": "2.2.4",
+	"dateReleased": "2026-12-08",
+	"documentationLink": "https://github.com/spinrag/hubitat/blob/main/signalbricksYaleLock/README.md",
+	"releaseNotes": "0.2.6 - First published version: the driver as installed by hand.",
+	"drivers": [
+		{
+			"id": "e776c8f2-b090-4751-80f4-2d9fb57a0608",
+			"name": "Yale DPS Lock",
+			"namespace": "signalbricks",
+			"location": "https://raw.githubusercontent.com/spinrag/hubitat/main/signalbricksYaleLock/driver.groovy",
+			"required": true
+		}
+	]
+}

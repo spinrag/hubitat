@@ -73,6 +73,17 @@ Sends lock, contact, temperature, humidity and battery events to SignalBricks. R
 
 ---
 
+### 🔹 [SignalBricks Yale Lock](signalbricksYaleLock/README.md) — *driver*
+Z-Wave driver for Yale nexTouch and Yale Assure Lock 2 locks. Derived from [Yale Assure Lock 2](https://github.com/sleuth255/Yale_YRD4xx_Hubitat_driver) by Trunzoc/Sleuth (Apache 2.0).
+
+- Lock Codes: set, change and delete codes, Get Codes; never clears or rewrites codes on install, Configure or a driver switch
+- Door position sensor as a contact sensor, lock settings as preferences
+- Never logs a PIN
+
+📂 [`signalbricksYaleLock`](signalbricksYaleLock/)
+
+---
+
 ## 🛠 Installation via Hubitat Package Manager (HPM)
 
 The drivers and apps above are compatible with [Hubitat Package Manager](https://hubitatpackagemanager.hubitatcommunity.com/):
@@ -83,7 +94,7 @@ The drivers and apps above are compatible with [Hubitat Package Manager](https:/
    - `"DNS Made Easy Updater"`
    - `"DMS Monitor"`
    - `"Cloudflare DNS Updater"`
-   - `"SignalBricks"` (SignalBricks Integration, SignalBricks Telemetry)
+   - `"SignalBricks"` (SignalBricks Integration, SignalBricks Telemetry, SignalBricks Yale Lock)
 4. Follow prompts to install and configure
 
 Alternatively, use the raw URLs in the `packageManifest.json` files if installing manually.
@@ -95,7 +106,7 @@ Alternatively, use the raw URLs in the `packageManifest.json` files if installin
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull request and on pushes to `main`:
 
 - **Harness tests** — every `*/tests/*Harness.groovy` runs against its app (and its `beta/` copy, if any) in the `groovy:4.0-jdk17` container with networking disabled; any `FAIL` line or non-zero exit fails the build.
-- **Groovy compile check** — every `app.groovy` / `driver.groovy` is compiled as a plain Groovy script ([`groovy-parse-check.groovy`](.github/scripts/groovy-parse-check.groovy)). Hubitat's DSL is just method calls, so no stubs are needed; it catches syntax errors and unresolvable imports, not runtime behaviour.
+- **Groovy compile check** — every `app.groovy` / `driver.groovy` is compiled as a plain Groovy script ([`groovy-parse-check.groovy`](.github/scripts/groovy-parse-check.groovy)). Hubitat's DSL is just method calls; hub-only classes a file names (such as `hubitat.zwave.commands.*`) get empty stubs. It catches syntax errors and unresolvable imports, not runtime behaviour.
 - **Manifest checks** — [`check-manifests.py`](.github/scripts/check-manifests.py): manifests and `repository.json` are valid JSON, manifest locations point at files in this repo, each app's version in source matches its `packageManifest.json`, beta channel fields are consistent (a `betaLocation` file carries `betaVersion`, or is identical to the stable file when no beta is out; `betaVersion` has `betaReleaseNotes` and is one HPM will offer), `repository.json` entries point at existing manifests, and every manifest is listed in `repository.json`.
 - **Secret scan** — [gitleaks](https://github.com/gitleaks/gitleaks) over the full git history. Reviewed false positives go in [`.gitleaksignore`](.gitleaksignore).
 
@@ -114,7 +125,7 @@ When you bump an app's version, update its `packageManifest.json` in the same ch
 
 ## 📜 License
 
-- All drivers are licensed under the [MIT License](https://opensource.org/license/mit)
+- All drivers are licensed under the [MIT License](https://opensource.org/license/mit), except SignalBricks Yale Lock, which is derived from an Apache 2.0 driver and stays under the [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0)
 - See individual driver files for details
 
 ---

@@ -37,6 +37,13 @@
 			"location": "https://raw.githubusercontent.com/spinrag/hubitat/main/signalbricksTelemetry/packageManifest.json",
 			"category": "Integrations",
 			"tags": ["Cloud", "Locks", "Doors & Windows", "Temperature & Humidity", "Monitoring"]
+		},
+		{
+			"name": "SignalBricks Yale Lock",
+			"description": "Z-Wave driver for Yale nexTouch and Assure Lock 2 locks: lock codes, door position sensor and lock settings. Never clears codes on install or a driver switch, and never logs PINs.",
+			"location": "https://raw.githubusercontent.com/spinrag/hubitat/main/signalbricksYaleLock/packageManifest.json",
+			"category": "Security",
+			"tags": ["Locks", "ZWave", "Doors & Windows"]
 		}
 	]
 }
