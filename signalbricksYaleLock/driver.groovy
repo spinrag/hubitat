@@ -150,7 +150,7 @@ metadata {
         attribute "maxCodeLength", "number"
 
         command "setAutoRelock", [[name: "Auto-relock*", type: "ENUM", constraints: ["enabled", "disabled"]],
-                                  [name: "Seconds", type: "NUMBER", description: "5 to 255; blank keeps the lock's time"]]
+                                  [name: "Seconds", type: "NUMBER", description: "5 to 255; first-generation Assure 10 to 127; blank keeps the lock's time"]]
         command "setOperatingMode", [[name: "Mode*", type: "ENUM", constraints: ["normal", "vacation", "privacy"],
                                       description: "Vacation and privacy disable the keypad: no code, guest or other, opens the lock"]]
         command "setSound", [[name: "Level*", type: "ENUM", constraints: ["high", "low", "silent"]]]
@@ -358,11 +358,12 @@ private void initAttributes() {
 }
 
 // The lock's product type from the device data (Hubitat stores it in decimal, such as 32769;
-// 0x8001 is accepted too). Four bare digits could be hex or decimal: only when both read the same
+// 0x8001 and 800B are accepted too). Four bare digits could be hex or decimal: only when both read the same
 private Integer productType() {
     String raw = device.getDataValue("deviceType")?.toString()?.trim()
     if (!raw) return null
     if (raw ==~ /(?i)0x[0-9a-f]{1,4}/) return Integer.parseInt(raw.substring(2), 16)
+    if (raw ==~ /(?i)[0-9a-f]*[a-f][0-9a-f]*/ && raw.length() == 4) return Integer.parseInt(raw, 16)
     if (!(raw ==~ /\d{1,5}/)) return null
     if (raw.length() == 4 && Integer.parseInt(raw, 16) != raw.toInteger()) return null
     return raw.toInteger()

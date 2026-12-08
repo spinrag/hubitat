@@ -15,6 +15,8 @@ Derived from [Yale Assure Lock 2](https://github.com/sleuth255/Yale_YRD4xx_Hubit
 
 On the first-generation Assure locks the driver never reads or writes the door position sensor, eco mode, or any other setting the lock doesn't list; `dpsEnabled` shows `false` and `ecoMode` shows `unsupported`.
 
+Any other Yale lock, including a first-generation one with an id not listed here, gets the generic parameter behaviour; no setting is written to it before it has been read back from the lock.
+
 ## What it does
 
 - Lock and unlock, battery, tamper alert, health check

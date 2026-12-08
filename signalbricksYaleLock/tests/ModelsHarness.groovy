@@ -232,5 +232,40 @@ lc.deleteCode(3); lc.advance(10)
 check('YRL216: deleteCode sends a clear for slot 3 only', codeWrites(lc).collect { [it.userIdentifier, it.userIdStatus] } == [[3, 0]])
 check('YRL216: no PIN in any log line', !lc.logged.any { it.contains('12345678') })
 
+// --- Debug and trace logging on: no PIN in any log line or descriptionText ---
+def dbg = load('32779', '3840', [lockCodes: CODES])
+dbg.settings.debugEnable = true; dbg.settings.traceEnable = true
+dbg.zwave.metaClass.parse = { String s, Map v -> zw('usercodev1.UserCodeReport', [userIdentifier: 2, userIdStatus: 1, userCode: '1111']) }
+dbg.parse('zw device: 05, command: 6303, payload: 02 01 31 31 31 31')
+dbg.setCode(4, '98765432', 'Fake Four'); dbg.advance(100)
+dbg.zwaveEvent(zw('usercodev1.UserCodeReport', [userIdentifier: 4, userIdStatus: 1, userCode: '98765432']))
+dbg.zwaveEvent(zw('notificationv3.NotificationReport', [notificationType: 6, event: 6, v1AlarmType: 19, v1AlarmLevel: 4, eventParameter: [0x63, 0x03, 4, 1, 0x39]]))
+check('debug and trace on: no PIN in any log line', !dbg.logged.any { it.contains('1111') || it.contains('98765432') })
+check('debug and trace on: no PIN in any descriptionText', !dbg.events.any { "${it.descriptionText}".contains('1111') || "${it.descriptionText}".contains('98765432') })
+
+// --- Switched from another driver: lockCodes unset, or encrypted ---
+def un = load('4', '2048', [:])
+un.configure(); un.advance(30)
+un.zwaveEvent(zw('usercodev1.UsersNumberReport', [supportedUsers: 3]))
+[1, 2, 3].each { s -> un.advance(3); un.zwaveEvent(zw('usercodev1.UserCodeReport', [userIdentifier: s, userIdStatus: s == 2 ? 0 : 1, userCode: s == 2 ? '' : '**********'])) }
+un.advance(200)
+check('lockCodes unset: no code written or deleted', codeWrites(un).isEmpty())
+check('lockCodes unset: rebuilt from the lock (occupied slots 1 and 3)', new JsonSlurper().parseText(un.device.attrs.lockCodes ?: '{}').keySet() == ['1', '3'] as Set)
+def en = load('32779', '3840', [lockCodes: 'enc:' + CODES])
+en.updated(); en.advance(120)
+check('encrypted lockCodes: no code written or deleted', codeWrites(en).isEmpty())
+check('encrypted lockCodes: same codes', new JsonSlurper().parseText(en.device.attrs.lockCodes) == new JsonSlurper().parseText(CODES))
+
+// --- Product type as Hubitat might store it: empty is the generic behaviour ---
+[['', [1, 2, 3, 4, 7, 8, 11, 19, 21]], ['0x800B', [1, 2, 3, 4, 7, 8, 11]], ['800B', [1, 2, 3, 4, 7, 8, 11]], ['0004', [1, 2, 3, 4, 7, 8]]].each { prod, expected ->
+    def d = load(prod, '3840', [lockCodes: CODES]); d.configure(); d.advance(120)
+    check("deviceType '${prod}': asks ${expected}", params(d, 'configurationGet') == (expected as Set))
+}
+
+// --- codeLength 0 from another driver ---
+def z = load('32779', '3840', [lockCodes: CODES, codeLength: '0'])
+z.configure()
+check('codeLength "0" from another driver becomes 8', z.device.attrs.codeLength == 8)
+
 println(fails == 0 ? 'ALL PASS' : "${fails} FAILED")
 System.exit(fails == 0 ? 0 : 1)
