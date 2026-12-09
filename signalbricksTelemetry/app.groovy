@@ -134,7 +134,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 @Field static final String APP_NAME = 'SignalBricks Telemetry'
-@Field static final String APP_VERSION = '1.9.6'
+@Field static final String APP_VERSION = '1.9.7'
 @Field static final String SB_PORTAL_URL = 'https://app.signalbricks.co'
 // Public OAuth client (this source is public): no client secret. Each connect
 // is protected by PKCE (S256) plus a signed-in SignalBricks admin's consent.
@@ -2107,6 +2107,17 @@ Boolean isStrictBookingName(String name) {
     return name != null && STRICT_BOOKING_NAME.matcher(name).find()
 }
 
+// A lock driver's placeholder name ("Code 14", "Code14", "User #3", a bare
+// number, or none), as SignalBricks reads one (looksLikePlaceholderName).
+// Any unnamed code can show it, so it never says whose code a slot holds.
+// Spaces are JavaScript's \s, so both read a name the same way.
+@Field static final java.util.regex.Pattern PLACEHOLDER_NAME = ~/(?i)^[\t\n\u000B\f\r    -     　﻿]*(?:(?:user[\t\n\u000B\f\r    -     　﻿]*)?code|user|slot|pin|position|lock[\t\n\u000B\f\r    -     　﻿]*code)?[\t\n\u000B\f\r    -     　﻿]*(?:#|no\.?)?[\t\n\u000B\f\r    -     　﻿]*\d+[\t\n\u000B\f\r    -     　﻿]*$/
+@Field static final java.util.regex.Pattern BLANK_NAME = ~/[\t\n\u000B\f\r    -     　﻿]*/
+
+Boolean isPlaceholderName(String name) {
+    return name == null || BLANK_NAME.matcher(name).matches() || PLACEHOLDER_NAME.matcher(name).matches()
+}
+
 // Both rules. Every path that protects an existing code, and every name
 // SignalBricks writes, uses this (some drivers report names lower-cased).
 Boolean isAnyBookingName(String name) {
@@ -2729,6 +2740,9 @@ Map resolvePendingChange(Map p) {
     if (current == null && requestName == null) return refuse('slot_unnamed', 409, 'the slot holds an unnamed code; send a new request')
     Boolean ours = current != null && (current == p.name || (p.action == 'set' && current == p.prevName))
     if (!ours) return refuse('slot_changed', 409, 'the slot now holds a different code; send a new request')
+    // A placeholder name never says the code is ours: SignalBricks checks the
+    // slot itself and sends a new request.
+    if (isPlaceholderName(current)) return refuse('slot_placeholder_name', 409, 'the slot shows a placeholder name, so the hub cannot tell whose code it holds; send a new request')
     return r
 }
 

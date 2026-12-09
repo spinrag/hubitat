@@ -750,6 +750,76 @@ tick()
 check('unnamed before and now -> slot_unnamed, not re-sent', results()[-1].d.reason == 'slot_unnamed' && results()[-1].d.slot == 20 && lock3.calls.count { it[0] == 'setCode' && it[1] == 20 } == 1)
 putSlot(20, null, null)
 
+// A driver placeholder name ("Code 20", none) never counts as ours on a
+// re-send (signalbricks platform #1730): refused, not re-sent, dropped
+['Code 20', 'Code20', 'User #20', '20', '  '].each { ph ->
+    putSlot(20, ph, '91920000')
+    lock3.dropCommands = 99
+    app.params = [lockId: '9']
+    app.request = [JSON: [slot: 20, code: '91920001', name: 'Owner Two']]
+    call('apiSetCode')
+    check("set over ${ph.inspect()}: prevName kept", pendingFor(20)?.prevName == ph)
+    tick()
+    putSlot(20, ph, '91920009')
+    int sets = lock3.calls.count { it[0] == 'setCode' && it[1] == 20 }
+    app.logged.clear()
+    tick()
+    check("set over ${ph.inspect()}: re-send refused (slot_placeholder_name), dropped", results()[-1].value == 'failed' && results()[-1].d.reason == 'slot_placeholder_name' &&
+        results()[-1].d.slot == 20 && pendingFor(20) == null)
+    check("set over ${ph.inspect()}: not re-sent", lock3.calls.count { it[0] == 'setCode' && it[1] == 20 } == sets)
+    check("set over ${ph.inspect()}: refusal logged without the code", app.logged.any { it.toString().contains('slot_placeholder_name') } &&
+        !app.logged.any { it.toString().contains('91920001') || it.toString().contains('91920009') })
+}
+// The change's own name a placeholder: the slot showing it is not proof either
+putSlot(20, null, null)
+app.request = [JSON: [slot: 20, code: '91920011', name: 'Code 20']]
+call('apiSetCode')
+tick()
+putSlot(20, 'Code 20', '91920019')
+tick()
+check('set named like a placeholder: re-send refused', results()[-1].d.reason == 'slot_placeholder_name' && lock3.calls.count { it[0] == 'setCode' && it[1] == 20 && it[2] == 'Code 20' } == 1)
+// Delete of a placeholder-named slot: the first send goes, a re-send doesn't
+putSlot(20, 'Code 20', '91920020')
+int deletes = lock3.calls.count { it == ['deleteCode', 20] }
+app.params = [lockId: '9', slot: '20']
+call('apiDeleteCode')
+tick()
+tick()
+check('delete of a placeholder-named slot: re-send refused, dropped', results()[-1].d.action == 'delete' && results()[-1].d.reason == 'slot_placeholder_name' &&
+    pendingFor(20) == null && lock3.calls.count { it == ['deleteCode', 20] } == deletes + 1)
+// Retry endpoint: same rule, change dropped
+app.state.pendingCodeChanges = ['9:20': [lockId: '9', slot: 20, action: 'set', name: 'Owner Two', prevName: 'Code 20', code: '91920021', requestId: R1,
+    attempts: 3, createdAt: app.now(), status: 'failed', reason: 'not_applied', seq: 1]]
+app.params = [lockId: '9', slot: '20']
+def phRetry = call('apiRetryCode')
+check('retry on a placeholder-named slot -> 409 slot_placeholder_name, dropped', phRetry.status == 409 && body(phRetry).error == 'slot_placeholder_name' &&
+    pendingFor(20) == null && !phRetry.data.contains('91920021'))
+// Real names still re-send as before: custom (adopted) and SBA:
+lock3.dropCommands = 1
+putSlot(20, 'Owner', '91920030')
+app.params = [lockId: '9']
+app.request = [JSON: [slot: 20, code: '91920031', name: 'Owner Three']]
+call('apiSetCode')
+tick(); tick(); tick()
+check('set over a custom name: re-sent and confirmed', results()[-1].value == 'confirmed' && results()[-1].d.slot == 20 && results()[-1].d.attempts == 2)
+lock3.dropCommands = 1
+putSlot(7, 'SBA: Desk', '90907770')
+app.request = [JSON: [slot: 7, code: '90907771', name: 'SBA: Desk Two']]
+call('apiSetCode')
+tick(); tick(); tick()
+check('set over an SBA: name: re-sent and confirmed', results()[-1].value == 'confirmed' && results()[-1].d.slot == 7 && results()[-1].d.attempts == 2)
+putSlot(7, null, null)
+putSlot(20, null, null)
+lock3.dropCommands = 99
+app.state.remove('pendingCodeChanges'); app.scheduled.clear()
+// Same placeholder rule as SignalBricks' looksLikePlaceholderName
+['Code 27', 'code #3', 'User 5', 'Slot 9', '27', ' ', 'User Code 4', 'Lock Code 12', 'PIN 2', 'Position 7', 'Code14', 'Code No. 8', '', null, ' Code 3　'].each { nm ->
+    check("placeholder: ${nm?.inspect()}", app.isPlaceholderName(nm))
+}
+['Owner', 'Code Red', 'Cleaner 2', 'Slot machine', 'SBA: Code 1', 'SBM: 12', 'Code 1a'].each { nm ->
+    check("not a placeholder: ${nm.inspect()}", !app.isPlaceholderName(nm))
+}
+
 // A driver that throws on re-send fails only that change, never logging the message
 app.request = [JSON: [slot: 19, code: '91919191', name: 'SBM: Throw']]
 call('apiSetCode')
@@ -1348,7 +1418,7 @@ check('fp: key never in responses, logs or posts', !keyForms.any { fpEverything.
 check('fp: no code in any fingerprint-section response or log', !fpCodes.any { fpEverything.contains(it) })
 
 // --- Re-register after an update that didn't run updated() (#539) ---
-String VERSION = '1.9.6'
+String VERSION = '1.9.7'
 def evt = [id: 1, deviceId: 7, name: 'contact', displayName: 'Door', value: 'open', isStateChange: true, type: 'physical']
 def event = { app.eventHandler(evt) }
 app.posts.clear(); app.logged.clear(); app.scheduled.clear()

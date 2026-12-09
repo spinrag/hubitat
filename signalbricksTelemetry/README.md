@@ -23,6 +23,7 @@ Highlights by version:
 - **1.9.4** registration includes the hub's local address, so SignalBricks can reach the hub without Hubitat cloud where your setup allows it.
 - **1.9.5** the daily hub report includes the current state of the devices the app sends events for, so SignalBricks can correct a state whose event was lost.
 - **1.9.6** fixes "Failed to upgrade app" when updating to 1.9.5.
+- **1.9.7** the hub no longer re-sends a code change by itself to a slot that shows only a lock's placeholder name (such as Code 14); SignalBricks checks the slot and sends a new request.
 
 ## Requirements
 
