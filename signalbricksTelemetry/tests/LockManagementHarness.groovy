@@ -750,6 +750,162 @@ tick()
 check('unnamed before and now -> slot_unnamed, not re-sent', results()[-1].d.reason == 'slot_unnamed' && results()[-1].d.slot == 20 && lock3.calls.count { it[0] == 'setCode' && it[1] == 20 } == 1)
 putSlot(20, null, null)
 
+// A driver placeholder name ("Code 20", none) never counts as ours on a
+// re-send (signalbricks platform #1730): only the slot's code does, the one
+// it held at request time (prevCode) or the change's own.
+// (A closure: the script body is at the JVM method size limit.)
+def placeholderCases = {
+    int phLogMark = app.logged.size(), phPostMark = app.posts.size(), phRespMark = responses.size()
+    def phSets = { lock3.calls.count { it[0] == 'setCode' && it[1] == 20 } }
+    def phDeletes = { lock3.calls.count { it == ['deleteCode', 20] } }
+    ['Code 20', 'Code20', 'User #20', '20', '  '].each { ph ->
+        putSlot(20, ph, '91920000')
+        lock3.dropCommands = 99
+        app.params = [lockId: '9']
+        app.request = [JSON: [slot: 20, code: '91920001', name: 'Owner Two']]
+        call('apiSetCode')
+        check("set over ${ph.inspect()}: prevName and request-time code kept", pendingFor(20)?.prevName == ph && pendingFor(20)?.prevCode == '91920000')
+        tick()
+        // Another code under the same placeholder name
+        putSlot(20, ph, '91920009')
+        int sets = phSets()
+        tick()
+        check("set over ${ph.inspect()}: other code -> re-send refused (slot_placeholder_name), dropped", results()[-1].value == 'failed' && results()[-1].d.reason == 'slot_placeholder_name' &&
+            results()[-1].d.slot == 20 && pendingFor(20) == null)
+        check("set over ${ph.inspect()}: not re-sent", phSets() == sets)
+    }
+    // Still the request-time code: re-sent and confirmed
+    putSlot(20, 'Code 20', '91920040')
+    lock3.dropCommands = 1
+    app.request = [JSON: [slot: 20, code: '91920041', name: 'Owner Two']]
+    call('apiSetCode')
+    tick(); tick(); tick()
+    check('set over a placeholder holding the request-time code: re-sent and confirmed', results()[-1].value == 'confirmed' && results()[-1].d.slot == 20 && results()[-1].d.attempts == 2)
+    // The change's own code under the placeholder name (a driver that renames): re-sent
+    putSlot(20, 'Code 20', '91920042')
+    lock3.dropCommands = 99
+    app.request = [JSON: [slot: 20, code: '91920043', name: 'Owner Two']]
+    call('apiSetCode')
+    tick()
+    putSlot(20, 'Code 20', '91920043')
+    int ownSets = phSets()
+    tick()
+    check('set: own code under the placeholder name -> re-sent', phSets() == ownSets + 1 && pendingFor(20)?.status == 'pending' && pendingFor(20)?.attempts == 2)
+    app.state.remove('pendingCodeChanges'); app.scheduled.clear()
+    // No request-time code (empty slot then, or a masked code): refused
+    putSlot(20, null, null)
+    app.request = [JSON: [slot: 20, code: '91920011', name: 'Code 20']]
+    call('apiSetCode')
+    check('empty slot at request: no request-time code', !pendingFor(20).containsKey('prevCode'))
+    tick()
+    putSlot(20, 'Code 20', '91920019')
+    int noSnapSets = phSets()
+    tick()
+    check('no request-time code: re-send refused', results()[-1].d.reason == 'slot_placeholder_name' && phSets() == noSnapSets)
+    putSlot(20, 'Code 20', '****')
+    app.request = [JSON: [slot: 20, code: '91920012', name: 'Owner Two']]
+    call('apiSetCode')
+    check('masked code at request: no request-time code', !pendingFor(20).containsKey('prevCode'))
+    tick()
+    noSnapSets = phSets()
+    tick()
+    check('masked code at request: re-send refused', results()[-1].d.reason == 'slot_placeholder_name' && phSets() == noSnapSets)
+    // No request-time code: the change's own name and code confirm as usual...
+    putSlot(20, null, null)
+    app.request = [JSON: [slot: 20, code: '91920013', name: 'Code 20']]
+    call('apiSetCode')
+    tick()
+    putSlot(20, 'Code 20', '91920013')
+    tick()
+    check('no request-time code: own placeholder name and own code -> confirmed', results()[-1].value == 'confirmed' && results()[-1].d.slot == 20 && pendingFor(20) == null)
+    // ...but its own code under the old placeholder name is refused
+    putSlot(20, 'Code 20', '****')
+    app.request = [JSON: [slot: 20, code: '91920014', name: 'Owner Two']]
+    call('apiSetCode')
+    tick()
+    putSlot(20, 'Code 20', '91920014')
+    noSnapSets = phSets()
+    tick()
+    check('no request-time code: own code under the old placeholder name -> refused', results()[-1].d.reason == 'slot_placeholder_name' && phSets() == noSnapSets && pendingFor(20) == null)
+    // Delete: re-sent while the slot holds the request-time code, refused once it holds another
+    putSlot(20, 'Code 20', '91920050')
+    lock3.dropCommands = 1
+    app.params = [lockId: '9', slot: '20']
+    call('apiDeleteCode')
+    check('delete: request-time code kept', pendingFor(20)?.prevCode == '91920050')
+    tick(); tick(); tick()
+    check('delete of a placeholder slot holding the request-time code: re-sent and confirmed', results()[-1].value == 'confirmed' && results()[-1].d.action == 'delete' && results()[-1].d.attempts == 2)
+    putSlot(20, 'Code 20', '91920020')
+    lock3.dropCommands = 99
+    int deletes = phDeletes()
+    call('apiDeleteCode')
+    tick()
+    putSlot(20, 'Code 20', '91920029')
+    tick()
+    check('delete: other code under the placeholder name -> re-send refused, dropped', results()[-1].d.action == 'delete' && results()[-1].d.reason == 'slot_placeholder_name' &&
+        pendingFor(20) == null && phDeletes() == deletes + 1)
+    // Retry endpoint: the same rule
+    def phPending = { Map extra -> app.state.pendingCodeChanges = ['9:20': [lockId: '9', slot: 20, action: 'set', name: 'Owner Two', prevName: 'Code 20', code: '91920021', requestId: R1,
+        attempts: 3, createdAt: app.now(), status: 'failed', reason: 'not_applied', seq: 1] + extra] }
+    putSlot(20, 'Code 20', '91920020')
+    app.params = [lockId: '9', slot: '20']
+    phPending([:])
+    def phRetry = call('apiRetryCode')
+    check('retry, no request-time code (older pending change) -> 409 slot_placeholder_name, dropped', phRetry.status == 409 && body(phRetry).error == 'slot_placeholder_name' && pendingFor(20) == null)
+    phPending([prevCode: '91920029'])
+    phRetry = call('apiRetryCode')
+    check('retry, other code under the placeholder name -> 409 slot_placeholder_name', phRetry.status == 409 && body(phRetry).error == 'slot_placeholder_name' && pendingFor(20) == null)
+    phPending([prevCode: '91920020'])
+    phRetry = call('apiRetryCode')
+    check('retry, slot still holds the request-time code -> 202, re-sent', phRetry.status == 202 && pendingFor(20)?.status == 'pending')
+    app.state.remove('pendingCodeChanges'); app.scheduled.clear()
+    // Real names still re-send as before: custom (adopted) and SBA:
+    // No request-time code kept where no placeholder name is involved
+    lock3.dropCommands = 99
+    putSlot(20, 'Owner', '91920032')
+    app.params = [lockId: '9']
+    app.request = [JSON: [slot: 20, code: '91920033', name: 'Owner Three']]
+    call('apiSetCode')
+    check('set over a custom name: no request-time code kept', pendingFor(20) != null && !pendingFor(20).containsKey('prevCode'))
+    putSlot(8, 'SBA: Shelf', '90908880')
+    app.params = [lockId: '9', slot: '8']
+    call('apiDeleteCode')
+    check('delete of an SBA: slot: no request-time code kept', pendingFor(8)?.action == 'delete' && !pendingFor(8).containsKey('prevCode'))
+    app.state.remove('pendingCodeChanges'); app.scheduled.clear()
+    putSlot(8, null, null)
+    lock3.dropCommands = 1
+    putSlot(20, 'Owner', '91920030')
+    app.params = [lockId: '9']
+    app.request = [JSON: [slot: 20, code: '91920031', name: 'Owner Three']]
+    call('apiSetCode')
+    tick(); tick(); tick()
+    check('set over a custom name: re-sent and confirmed', results()[-1].value == 'confirmed' && results()[-1].d.slot == 20 && results()[-1].d.attempts == 2)
+    lock3.dropCommands = 1
+    putSlot(7, 'SBA: Desk', '90907770')
+    app.request = [JSON: [slot: 7, code: '90907771', name: 'SBA: Desk Two']]
+    call('apiSetCode')
+    tick(); tick(); tick()
+    check('set over an SBA: name: re-sent and confirmed', results()[-1].value == 'confirmed' && results()[-1].d.slot == 7 && results()[-1].d.attempts == 2)
+    // No code from these cases (request-time, new or the slot's) in a log line, an event or a response
+    List phCodes = ['91920032', '90908880', '91920019', '91920000', '91920001', '91920009', '91920040', '91920042', '91920050', '91920029', '91920020', '90907770']
+    check('placeholder cases: no code in logs, events or responses', !app.logged.drop(phLogMark).any { l -> phCodes.any { l.toString().contains(it) } } &&
+        !app.posts.drop(phPostMark).any { pp -> phCodes.any { pp.params.body?.contains(it) } } && !responses.drop(phRespMark).any { rr -> phCodes.any { rr?.data?.toString()?.contains(it) } })
+    check('placeholder cases: refusals logged with their reason', app.logged.drop(phLogMark).any { it.toString().contains('(slot_placeholder_name)') })
+    putSlot(7, null, null)
+    putSlot(20, null, null)
+    lock3.dropCommands = 99
+    app.state.remove('pendingCodeChanges'); app.scheduled.clear()
+    // Same placeholder rule as SignalBricks' looksLikePlaceholderName: JavaScript's
+    // \s for spaces (not U+200B, U+0085, U+180E or U+2060) and ASCII digits only
+    ['Code 27', 'code #3', 'User 5', 'Slot 9', '27', ' ', 'User Code 4', 'Lock Code 12', 'PIN 2', 'Position 7', 'Code14', 'Code No. 8', '', null, '\u0009Code 3\u0009', '\u000ACode 3\u000A', '\u000BCode 3\u000B', '\u000CCode 3\u000C', '\u000DCode 3\u000D', '\u0020Code 3\u0020', '\u00A0Code 3\u00A0', '\u1680Code 3\u1680', '\u2000Code 3\u2000', '\u2005Code 3\u2005', '\u200ACode 3\u200A', '\u2028Code 3\u2028', '\u2029Code 3\u2029', '\u202FCode 3\u202F', '\u205FCode 3\u205F', '\u3000Code 3\u3000', '\uFEFFCode 3\uFEFF', 'Code\u00A03', '\u3000'].each { nm ->
+        check("placeholder: ${nm?.inspect()}", app.isPlaceholderName(nm))
+    }
+    ['Owner', 'Code Red', 'Cleaner 2', 'Slot machine', 'SBA: Code 1', 'SBM: 12', 'Code 1a', 'Code 3\u200B', 'Code 3\u0085', 'Code 3\u180E', 'Code 3\u2060', '\u200B', 'Code \u0663'].each { nm ->
+        check("not a placeholder: ${nm.inspect()}", !app.isPlaceholderName(nm))
+    }
+}
+placeholderCases()
+
 // A driver that throws on re-send fails only that change, never logging the message
 app.request = [JSON: [slot: 19, code: '91919191', name: 'SBM: Throw']]
 call('apiSetCode')
@@ -1348,7 +1504,7 @@ check('fp: key never in responses, logs or posts', !keyForms.any { fpEverything.
 check('fp: no code in any fingerprint-section response or log', !fpCodes.any { fpEverything.contains(it) })
 
 // --- Re-register after an update that didn't run updated() (#539) ---
-String VERSION = '1.9.6'
+String VERSION = '1.9.7'
 def evt = [id: 1, deviceId: 7, name: 'contact', displayName: 'Door', value: 'open', isStateChange: true, type: 'physical']
 def event = { app.eventHandler(evt) }
 app.posts.clear(); app.logged.clear(); app.scheduled.clear()

@@ -134,7 +134,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 @Field static final String APP_NAME = 'SignalBricks Telemetry'
-@Field static final String APP_VERSION = '1.9.6'
+@Field static final String APP_VERSION = '1.9.7'
 @Field static final String SB_PORTAL_URL = 'https://app.signalbricks.co'
 // Public OAuth client (this source is public): no client secret. Each connect
 // is protected by PKCE (S256) plus a signed-in SignalBricks admin's consent.
@@ -2107,6 +2107,17 @@ Boolean isStrictBookingName(String name) {
     return name != null && STRICT_BOOKING_NAME.matcher(name).find()
 }
 
+// A lock driver's placeholder name ("Code 14", "Code14", "User #3", a bare
+// number, or none), as SignalBricks reads one (looksLikePlaceholderName).
+// Any unnamed code can show it, so it never says whose code a slot holds.
+// Spaces are JavaScript's \s (escaped, so this source stays ASCII), so both read a name the same way.
+@Field static final java.util.regex.Pattern PLACEHOLDER_NAME = ~/(?i)^[\t\n\x0B\f\r \xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]*(?:(?:user[\t\n\x0B\f\r \xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]*)?code|user|slot|pin|position|lock[\t\n\x0B\f\r \xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]*code)?[\t\n\x0B\f\r \xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]*(?:#|no\.?)?[\t\n\x0B\f\r \xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]*\d+[\t\n\x0B\f\r \xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]*$/
+@Field static final java.util.regex.Pattern BLANK_NAME = ~/[\t\n\x0B\f\r \xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]*/
+
+Boolean isPlaceholderName(String name) {
+    return name == null || BLANK_NAME.matcher(name).matches() || PLACEHOLDER_NAME.matcher(name).matches()
+}
+
 // Both rules. Every path that protects an existing code, and every name
 // SignalBricks writes, uses this (some drivers report names lower-cased).
 Boolean isAnyBookingName(String name) {
@@ -2729,7 +2740,23 @@ Map resolvePendingChange(Map p) {
     if (current == null && requestName == null) return refuse('slot_unnamed', 409, 'the slot holds an unnamed code; send a new request')
     Boolean ours = current != null && (current == p.name || (p.action == 'set' && current == p.prevName))
     if (!ours) return refuse('slot_changed', 409, 'the slot now holds a different code; send a new request')
+    // A placeholder name never says the code is ours: then only the slot's code
+    // does, either the one it held at request time or this change's new one.
+    // Without a code from request time, it is refused.
+    if (isPlaceholderName(current)) {
+        def held = r.codes[r.slot.toString()]?.code
+        Boolean same = p.prevCode != null && (sameCode(held, p.prevCode.toString()) || (p.action == 'set' && sameCode(held, p.code?.toString())))
+        if (!same) return refuse('slot_placeholder_name', 409, 'the slot shows a placeholder name and a code the hub cannot match to this change; send a new request')
+    }
     return r
+}
+
+// A slot entry's code when the driver reports it in full (digits), else null
+// (missing or masked codes can't be compared). Never log the result.
+String knownCode(def entry) {
+    if (!(entry instanceof Map) || entry.code == null) return null
+    String c = entry.code instanceof Number ? new BigDecimal(entry.code.toString()).toPlainString() : entry.code.toString()
+    return c ==~ /\d+/ ? c : null
 }
 
 // Optional request id from the platform (a UUID), echoed in the response and
@@ -3094,7 +3121,9 @@ void withdrawApproval(String lockId, Integer slot) {
 // --- Set/delete verification (#520) ---
 //
 // state.pendingCodeChanges: "<lockId>:<slot>" -> {lockId, slot, action, name,
-// prevName (the slot's name at request time), code (set and relocate only),
+// prevName (the slot's name at request time), prevCode (the slot's code then,
+// set and delete only, when the driver reported it and a placeholder name is
+// involved), code (set and relocate only),
 // requestId, attempts, createdAt, status, seq, checkAt, check}. One per lock
 // and slot, at most MAX_PENDING_CODE_CHANGES. A relocate (#31) is keyed by its
 // target slot and also has fromSlot, fromName and phase (set, then delete for
@@ -3144,6 +3173,14 @@ void startCodeChange(Map r, String action, String name, String code, String requ
     Map old = pendingCodeChanges()[pendingKey(lockId, r.slot)]
     Map p = [lockId: lockId, slot: r.slot, action: action, name: name, prevName: r.currentName, requestId: requestId, attempts: 0, createdAt: now(), status: 'pending']
     if (code) p.code = code
+    // The slot's code at request time (prevCode), only where the placeholder
+    // check on re-sends reads it (resolvePendingChange): a placeholder name
+    // then or in this change. Like `code`, it lives only in this entry: never
+    // log it, return it or report it.
+    if (isPlaceholderName(r.currentName) || isPlaceholderName(name)) {
+        String prevCode = knownCode(r.codes?.get(r.slot.toString()))
+        if (prevCode) p.prevCode = prevCode
+    }
     sendCodeChange(p, r.lock)
     if (old?.status == 'pending' && old.requestId != requestId) {
         // The new change is stored: a failed report must not fail the request.
