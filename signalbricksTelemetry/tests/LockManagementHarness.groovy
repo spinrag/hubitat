@@ -810,6 +810,23 @@ def placeholderCases = {
     noSnapSets = phSets()
     tick()
     check('masked code at request: re-send refused', results()[-1].d.reason == 'slot_placeholder_name' && phSets() == noSnapSets)
+    // No request-time code: the change's own name and code confirm as usual...
+    putSlot(20, null, null)
+    app.request = [JSON: [slot: 20, code: '91920013', name: 'Code 20']]
+    call('apiSetCode')
+    tick()
+    putSlot(20, 'Code 20', '91920013')
+    tick()
+    check('no request-time code: own placeholder name and own code -> confirmed', results()[-1].value == 'confirmed' && results()[-1].d.slot == 20 && pendingFor(20) == null)
+    // ...but its own code under the old placeholder name is refused
+    putSlot(20, 'Code 20', '****')
+    app.request = [JSON: [slot: 20, code: '91920014', name: 'Owner Two']]
+    call('apiSetCode')
+    tick()
+    putSlot(20, 'Code 20', '91920014')
+    noSnapSets = phSets()
+    tick()
+    check('no request-time code: own code under the old placeholder name -> refused', results()[-1].d.reason == 'slot_placeholder_name' && phSets() == noSnapSets && pendingFor(20) == null)
     // Delete: re-sent while the slot holds the request-time code, refused once it holds another
     putSlot(20, 'Code 20', '91920050')
     lock3.dropCommands = 1
@@ -843,6 +860,19 @@ def placeholderCases = {
     check('retry, slot still holds the request-time code -> 202, re-sent', phRetry.status == 202 && pendingFor(20)?.status == 'pending')
     app.state.remove('pendingCodeChanges'); app.scheduled.clear()
     // Real names still re-send as before: custom (adopted) and SBA:
+    // No request-time code kept where no placeholder name is involved
+    lock3.dropCommands = 99
+    putSlot(20, 'Owner', '91920032')
+    app.params = [lockId: '9']
+    app.request = [JSON: [slot: 20, code: '91920033', name: 'Owner Three']]
+    call('apiSetCode')
+    check('set over a custom name: no request-time code kept', pendingFor(20) != null && !pendingFor(20).containsKey('prevCode'))
+    putSlot(8, 'SBA: Shelf', '90908880')
+    app.params = [lockId: '9', slot: '8']
+    call('apiDeleteCode')
+    check('delete of an SBA: slot: no request-time code kept', pendingFor(8)?.action == 'delete' && !pendingFor(8).containsKey('prevCode'))
+    app.state.remove('pendingCodeChanges'); app.scheduled.clear()
+    putSlot(8, null, null)
     lock3.dropCommands = 1
     putSlot(20, 'Owner', '91920030')
     app.params = [lockId: '9']
@@ -857,7 +887,7 @@ def placeholderCases = {
     tick(); tick(); tick()
     check('set over an SBA: name: re-sent and confirmed', results()[-1].value == 'confirmed' && results()[-1].d.slot == 7 && results()[-1].d.attempts == 2)
     // No code from these cases (request-time, new or the slot's) in a log line, an event or a response
-    List phCodes = ['91920019', '91920000', '91920001', '91920009', '91920040', '91920042', '91920050', '91920029', '91920020', '90907770']
+    List phCodes = ['91920032', '90908880', '91920019', '91920000', '91920001', '91920009', '91920040', '91920042', '91920050', '91920029', '91920020', '90907770']
     check('placeholder cases: no code in logs, events or responses', !app.logged.drop(phLogMark).any { l -> phCodes.any { l.toString().contains(it) } } &&
         !app.posts.drop(phPostMark).any { pp -> phCodes.any { pp.params.body?.contains(it) } } && !responses.drop(phRespMark).any { rr -> phCodes.any { rr?.data?.toString()?.contains(it) } })
     check('placeholder cases: refusals logged with their reason', app.logged.drop(phLogMark).any { it.toString().contains('(slot_placeholder_name)') })

@@ -3122,7 +3122,8 @@ void withdrawApproval(String lockId, Integer slot) {
 //
 // state.pendingCodeChanges: "<lockId>:<slot>" -> {lockId, slot, action, name,
 // prevName (the slot's name at request time), prevCode (the slot's code then,
-// set and delete only, when the driver reported it), code (set and relocate only),
+// set and delete only, when the driver reported it and a placeholder name is
+// involved), code (set and relocate only),
 // requestId, attempts, createdAt, status, seq, checkAt, check}. One per lock
 // and slot, at most MAX_PENDING_CODE_CHANGES. A relocate (#31) is keyed by its
 // target slot and also has fromSlot, fromName and phase (set, then delete for
@@ -3172,11 +3173,14 @@ void startCodeChange(Map r, String action, String name, String code, String requ
     Map old = pendingCodeChanges()[pendingKey(lockId, r.slot)]
     Map p = [lockId: lockId, slot: r.slot, action: action, name: name, prevName: r.currentName, requestId: requestId, attempts: 0, createdAt: now(), status: 'pending']
     if (code) p.code = code
-    // The slot's code at request time (prevCode), only for the placeholder
-    // check on re-sends (resolvePendingChange). Like `code`, it lives only in
-    // this entry: never log it, return it or report it.
-    String prevCode = knownCode(r.codes?.get(r.slot.toString()))
-    if (prevCode) p.prevCode = prevCode
+    // The slot's code at request time (prevCode), only where the placeholder
+    // check on re-sends reads it (resolvePendingChange): a placeholder name
+    // then or in this change. Like `code`, it lives only in this entry: never
+    // log it, return it or report it.
+    if (isPlaceholderName(r.currentName) || isPlaceholderName(name)) {
+        String prevCode = knownCode(r.codes?.get(r.slot.toString()))
+        if (prevCode) p.prevCode = prevCode
+    }
     sendCodeChange(p, r.lock)
     if (old?.status == 'pending' && old.requestId != requestId) {
         // The new change is stored: a failed report must not fail the request.
