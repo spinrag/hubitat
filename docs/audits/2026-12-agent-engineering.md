@@ -4,7 +4,7 @@
 - **Audit date:** 2026-12-22
 - **Audited ref:** `main` at `4799204` (`2026-12-08`, PR #108)
 - **Audit window:** Last 90 days (`2026-09-23` to `2026-12-22`), which reaches further back than the last 50 PRs and covers **60 commits/PRs** on `main` (`ffe2b43`, PR #4 on `2026-10-23` through `4799204`, PR #108 on `2026-12-08`) out of 75 total repository commits.
-- **Disclosure note:** Per `CONTRIBUTING.md` and `SECURITY.md`, unfixed security weaknesses in this public repository are reported here at the level of the defect class and file, without protection patterns, secret/code formats, or exploitation steps.
+- **Disclosure note:** Per `CONTRIBUTING.md` and `SECURITY.md`, unfixed security findings are omitted from this public report and tracked privately.
 
 ## Scope Notes (Parts of the Brief That Do Not Apply)
 
@@ -16,11 +16,11 @@
 
 ## Top 5 Highest-Leverage Fixes
 
-1. **Remediate unguarded legacy endpoints and 401 credential-rotation parity across the two SignalBricks apps** — Track privately per `SECURITY.md` to bring `signalbricksIntegration/app.groovy`'s legacy device endpoints and `signalbricksTelemetry/app.groovy`'s 401 registration handling and outbound exception wrapping up to the same guardrail bar.
+1. **Fix the three security findings tracked privately (see `SECURITY.md`).**
 2. **Consolidate CI harness execution into one Groovy 2.4 container (skipping identical `beta/`), and compile scripts once per harness** — Eliminates 25 redundant Docker+JVM cold starts per CI run, 9 redundant `beta/app.groovy` harness runs, 32 redundant script compilations per run in `SettingsMigrationHarness.groovy` (65 across stable+beta), and 18 in `ModelsHarness.groovy`, while closing the Groovy 2.4 runtime test gap.
 3. **Replace `groovy-parse-check.groovy`'s blanket regex auto-stubbing with an explicit Hubitat class allow-list** — Stops CI from silently passing misspelled `hubitat.*` / `com.hubitat.*` class names, package paths, and constructor signatures.
 4. **Extract a shared Hubitat test sandbox per app with faithful `JsonStateMap` `atomicState`, accurate `runIn` overwrite semantics, and dynamic app version reads** — Eliminates 17-way stub drift, removes the `codeLocks` compatibility shim, and eliminates the 146 pure version-bump harness edits observed across 36 of 60 PRs.
-5. **Audit `state` vs `atomicState` mixing, fix `GET /info` `nextBooking`, and align sibling OAuth/lock-code helpers** — Fixes the broken `nextBooking` field in `signalbricksIntegration/app.groovy` and eliminates state-storage races and divergent helper behaviour between the two apps.
+5. **Audit `state` vs `atomicState` mixing, fix `GET /info` `nextBooking`, and align sibling page-state and lock-code helpers** — Fixes the broken `nextBooking` field in `signalbricksIntegration/app.groovy` and eliminates state-storage races and divergent helper behaviour between the two apps.
 
 ---
 
@@ -85,18 +85,17 @@
 
 ## 2. Copy-Paste Drift & Churn
 
-### [Medium] Sibling OAuth, Reconnect, registration, and lock-code helpers diverged across `signalbricksIntegration` and `signalbricksTelemetry`
+### [Medium] Sibling page-state and lock-code helpers diverged across `signalbricksIntegration` and `signalbricksTelemetry`
 
 - **Classification:** `[Carelessness]`
 - **Status:** Still present on `main` (`4799204`)
-- **Evidence:** Both apps independently implement OAuth PKCE Connect, Reconnect links, async registration with 24-hour retry backoff, HTML callback rendering, and lock-code parsing/comparison (`signalbricksIntegration/app.groovy:2074-2086,2496-2499,2604-3076` vs `signalbricksTelemetry/app.groovy:1049-1490,1989-2031,2355-2372,3214-3220`), updated across `40005e2` (PR #35, `2026-10-27`), `a233a77` (PR #47, `2026-10-29`), `16381f6` (PR #49, `2026-10-29`), `2eb13fa` (PR #53, `2026-10-30`), `4bcc129` (PR #68, `2026-11-05`), `ba948aa` (PR #73, `2026-11-06`), and `9f0d2ae` (PR #92, `2026-11-20`). Concrete drifts still on `main`:
-  1. **Stale callback & 401 handling (`4bcc129`, PR #68, `2026-11-05`):** `signalbricksIntegration/app.groovy:2776-2783,2854-2857,2883-2891` tags each registration with a credential digest and on HTTP 401 drops the connection, clears `sbConnectLink`, and rotates `state.accessToken`. `signalbricksTelemetry/app.groovy:1372,1989-2018` sends no credential tag and on HTTP 401 neither rotates `state.accessToken` nor clears `connectLink`/`sbToken`.
-  2. **Hub-save null-state guard (`f9260cd`, PR #28, `2026-10-27`):** `signalbricksIntegration/app.groovy:163,2836,2985` guards against `state == null || atomicState == null` during hub code saves; `signalbricksTelemetry/app.groovy:1175-1182,1436-1444,1978-1986` (`connectLinkUntil`, `registerRetryStatus`, `reportStatus`) do not.
-  3. **Local endpoint validation & IP-change tracking (`9f0d2ae`, PR #92, `2026-11-20`):** `signalbricksTelemetry/app.groovy:1378-1384,1465-1474` validates the local URL scheme and length and re-registers on IP change; `signalbricksIntegration/app.groovy:2654-2660` (`sbLocalApiUrl`) returns `fullLocalApiServerUrl` unvalidated and never checks for local endpoint changes.
-  4. **Token exchange HTTP 409 handling and rotation order:** `signalbricksIntegration/app.groovy:2672,2733-2739` rotates `state.accessToken` before `sbExchangeCode` and surfaces HTTP 409 explicitly; `signalbricksTelemetry/app.groovy:1119,1261-1264` rotates after `handleOauthCallback()` and drops the HTTP status on exception.
-  5. **Lock-code comparison:** `signalbricksIntegration/app.groovy:2439-2441,2496-2499` (`264551c` PR #62 & `ba948aa` PR #73) trims spaces and handles dropped leading zeros whether reported as a JSON number or string (including all-zero codes); `signalbricksTelemetry/app.groovy:3214-3220` (`sameCode`) only strips leading zeros when `actual instanceof Number` and does not trim whitespace.
-- **Impact:** If a hardening or compatibility fix lands in one SignalBricks app, then the sibling app continues to exhibit the unfixed failure mode or divergence.
-- **Follow-up:** Open a follow-up issue to bring `signalbricksTelemetry/app.groovy` and `signalbricksIntegration/app.groovy` into parity on 401 handling, credential tagging, null-state guards, local-URL validation, and code comparison.
+- **Evidence:** Both apps independently implement page-status rendering and lock-code comparison (`signalbricksIntegration/app.groovy:163,2439-2441,2496-2499,2836,2985` vs `signalbricksTelemetry/app.groovy:1175-1182,1436-1444,1978-1986,3214-3220`), updated across `f9260cd` (PR #28, `2026-10-27`), `264551c` (PR #62, `2026-11-05`), and `ba948aa` (PR #73, `2026-11-06`). Concrete drifts still on `main`:
+  1. **Hub-save null-state guard (`f9260cd`, PR #28, `2026-10-27`):** `signalbricksIntegration/app.groovy:163,2836,2985` guards against `state == null || atomicState == null` during hub code saves; `signalbricksTelemetry/app.groovy:1175-1182,1436-1444,1978-1986` (`connectLinkUntil`, `registerRetryStatus`, `reportStatus`) do not.
+  2. **Lock-code comparison:** `signalbricksIntegration/app.groovy:2439-2441,2496-2499` (`264551c` PR #62 & `ba948aa` PR #73) trims spaces and handles dropped leading zeros whether reported as a JSON number or string (including all-zero codes); `signalbricksTelemetry/app.groovy:3214-3220` (`sameCode`) only strips leading zeros when `actual instanceof Number` and does not trim whitespace.
+
+  Further security-relevant parity gaps are tracked privately.
+- **Impact:** If a compatibility fix lands in one SignalBricks app, then the sibling app continues to exhibit the unfixed failure mode or divergence.
+- **Follow-up:** Open a follow-up issue to bring `signalbricksTelemetry/app.groovy` and `signalbricksIntegration/app.groovy` into parity on hub-save null-state guards and lock-code comparison.
 
 ### [Medium] Heavy `state`/`atomicState` mixing in both apps, and `GET /info` `nextBooking` reads never-populated `state.bookings`
 
@@ -164,50 +163,19 @@
 
 ## 4. Security & Guardrail Erosion
 
-> **Disclosure note:** Unfixed security weaknesses below are described at the level of the defect class and file per `CONTRIBUTING.md` and `SECURITY.md`, with no protection patterns or exploitation steps.
+> **Disclosure note:** Per `CONTRIBUTING.md` and `SECURITY.md`, unfixed security findings from this audit are omitted from this public report and tracked privately.
 
-### [High] Guardrail-bypassing legacy device command and inspection endpoint class in `signalbricksIntegration/app.groovy`
+### [Info] Security findings tracked privately
 
-- **Classification:** `[Rule-bypassing]`
-- **Status:** Still present on `main` (`4799204`)
-- **Evidence:** `signalbricksIntegration/app.groovy` (originally introduced in `b9dafc8`, `2026-03-26`; actively touched during the audit window in `d55443f` PR #37 `2026-10-28`, `fbb3a7a` PR #39 `2026-10-29`, and `a5d8895` PR #58 `2026-11-05`; minimally exercised in `signalbricksIntegration/tests/LogsHarness.groovy:153-161,232-245,298-302`).
-- **What is wrong:** Legacy device-command and device-inspection HTTP endpoints remain exposed in `signalbricksIntegration/app.groovy` without the opt-in controls, slot/command guardrails, or consistent data redaction enforced by `signalbricksTelemetry/app.groovy` on the same hubs and locks.
-- **Impact:** If an API caller holding the app's access token invokes these legacy endpoints, then lock commands or lock-code data can be exercised or read without the guardrails enforced by the sibling app.
-- **Follow-up:** Track privately per `SECURITY.md` to restrict, guard, or retire legacy device-command and device-inspection endpoints in `signalbricksIntegration/app.groovy`.
-
-### [Medium] Inconsistent exception wrapping on credential-bearing outbound calls and remaining `e.message` log sites
-
-- **Classification:** `[Carelessness]`
-- **Status:** Still present on `main` (`4799204`)
-- **Evidence:** `signalbricksTelemetry/app.groovy` (outbound registration callers added across `a233a77` PR #47 `2026-10-29`, `16381f6` PR #49 `2026-10-29`, `ff84a6e` PR #83 `2026-11-16`, alongside `fbb3a7a` PR #39 `2026-10-29`) and `signalbricksIntegration/app.groovy` (`fbb3a7a` PR #39 `2026-10-29`).
-- **What is wrong:** Half of the outbound registration call sites in `signalbricksTelemetry/app.groovy` rely on caller-side `try/catch` blocks to prevent exception messages carrying request payloads from reaching hub logs, while the remaining call sites invoke the registration helper unguarded; in addition, isolated `catch` blocks in both apps still log raw `e.message` rather than exception class names only.
-- **Impact:** If an unguarded outbound registration call or error handler throws an exception whose message includes request headers, bodies, or input values, then sensitive data can be written to hub logs.
-- **Follow-up:** Track privately per `SECURITY.md` to centralize exception sanitization inside the registration helper and remove remaining raw `e.message` logging in both apps.
-
-### [Medium] Asymmetric 401 credential-revocation and callback-binding behaviour in `signalbricksTelemetry/app.groovy`
-
-- **Classification:** `[Carelessness]`
-- **Status:** Still present on `main` (`4799204`)
-- **Evidence:** `signalbricksTelemetry/app.groovy` (compared against the hardening landed in `signalbricksIntegration/app.groovy` in `4bcc129`, PR #68, `2026-11-05`).
-- **What is wrong:** Unlike `signalbricksIntegration/app.groovy`, `signalbricksTelemetry/app.groovy` does not bind async registration callbacks to the active credential and does not rotate or clear its local inbound access token when registration is rejected with HTTP 401.
-- **Impact:** If SignalBricks revokes or rejects a hub's connection, then `signalbricksTelemetry/app.groovy` leaves its previously issued inbound access credential active and allows out-of-order callbacks from earlier credentials to overwrite connection state.
-- **Follow-up:** Track privately per `SECURITY.md` to port credential-tagged callbacks and 401 token rotation to `signalbricksTelemetry/app.groovy`.
+Three unfixed security findings (one High, two Medium) from this audit are tracked privately under `SECURITY.md`.
 
 ### [Medium] Cross-package scope creep without version bump in PR #88 (`2cd92ba`)
 
 - **Classification:** `[Rule-bypassing]`
 - **Status:** Fixed in `bf06c8f` (PR #89, `2026-11-19`)
-- **Evidence:** `2cd92ba` (`feat(signalbricksTelemetry): protect booking codes under the OwnerRez app's GO: prefix (1.9.2) (#88)`, `2026-11-19`) modified `signalbricksIntegration/app.groovy:44,56,61-62` and `signalbricksIntegration/README.md:40-41` outside its stated `signalbricksTelemetry` scope without bumping `signalbricksIntegration`'s version or `packageManifest.json`. A separate follow-up PR (`bf06c8f`, PR #89, `2026-11-19`) had to be opened three hours later purely to release those changes as `1.4.18`.
+- **Evidence:** `2cd92ba` (PR #88, `2026-11-19`) modified `signalbricksIntegration/app.groovy:44,56,61-62` and `signalbricksIntegration/README.md:40-41` outside its stated `signalbricksTelemetry` scope without bumping `signalbricksIntegration`'s version or `packageManifest.json`. A separate follow-up PR (`bf06c8f`, PR #89, `2026-11-19`) had to be opened three hours later purely to release those changes as `1.4.18`.
 - **Impact:** If a PR edits a second package's source without bumping its version and manifest, then HPM does not deliver the update to hubs and review scoping breaks down.
 - **Follow-up:** Open a follow-up issue to add a CI check verifying that any PR modifying a package's `app.groovy` or `driver.groovy` also updates its manifest version (or explicitly documents an opt-out).
-
-### [Low] Non-neutral identifying names committed prior to PR #67 remain in git history
-
-- **Classification:** `[Carelessness]`
-- **Status:** Fixed on `main` in `85d8211` (PR #67, `2026-11-05`); earlier commits remain reachable in git history.
-- **Evidence:** `85d8211` (PR #67, `2026-11-05`) introduced `CONTRIBUTING.md` and `SECURITY.md` and scrubbed non-neutral names across 16 files (`signalbricksIntegration/tests/ConnectHarness.groovy`, `signalbricksTelemetry/tests/fixtures/*.json`, and app READMEs), which had been introduced in earlier commits in the 90-day window (including `40005e2` PR #35 `2026-10-27`, `d55443f` PR #37 `2026-10-28`, and `33be542` PR #50 `2026-10-29`).
-- **Impact:** If someone inspects git history prior to `85d8211`, then identifying names now prohibited by `CONTRIBUTING.md` remain visible.
-- **Follow-up:** Open a follow-up issue to confirm whether pre-`85d8211` history is accepted as-is and ensure fixture-neutrality checks are part of pre-merge review.
 
 ---
 
