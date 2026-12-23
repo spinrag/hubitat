@@ -97,7 +97,7 @@
 - **Status:** Still present on `main` (`4799204`)
 - **Evidence:** Both apps independently implement page-status rendering and lock-code comparison (`signalbricksIntegration/app.groovy:163,2439-2441,2496-2499,2836,2985` vs `signalbricksTelemetry/app.groovy:1175-1182,1436-1444,1978-1986,3214-3220`), updated across `f9260cd` (PR #28, `2026-10-27`), `264551c` (PR #62, `2026-11-05`), and `ba948aa` (PR #73, `2026-11-06`). Concrete drifts still on `main`:
   1. **Hub-save null-state guard (`f9260cd`, PR #28, `2026-10-27`):** `signalbricksIntegration/app.groovy:163,2836,2985` guards against `state == null || atomicState == null` during hub code saves; `signalbricksTelemetry/app.groovy:1175-1182,1436-1444,1978-1986` (`connectLinkUntil`, `registerRetryStatus`, `reportStatus`) do not.
-  2. **Lock-code comparison:** `signalbricksIntegration/app.groovy:2439-2441,2496-2499` (`264551c` PR #62 & `ba948aa` PR #73) trims spaces and handles dropped leading zeros whether reported as a JSON number or string (including all-zero codes); `signalbricksTelemetry/app.groovy:3214-3220` (`sameCode`) only strips leading zeros when `actual instanceof Number` and does not trim whitespace.
+  2. **Lock-code comparison:** The two apps compare lock codes with separately maintained helpers that have diverged (`signalbricksIntegration/app.groovy:2439-2441,2496-2499` and `signalbricksTelemetry/app.groovy:3214-3220`).
 
   Further security-relevant parity gaps are tracked privately.
 - **Impact:** If a compatibility fix lands in one SignalBricks app, then the sibling app continues to exhibit the unfixed failure mode or divergence.
