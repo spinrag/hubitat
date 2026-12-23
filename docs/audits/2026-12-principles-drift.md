@@ -139,40 +139,40 @@ Stated repository north star (`README.md:3`): *"enable capabilities not natively
   - **North-Star (`Y`):** Advances a stated repo/package goal (local execution, new native Hubitat capability, settings/code simplification, HPM/CI stability guardrails, or public-repo governance).
   - **Debt / Follow-Up (`Y`):** Patches a defect, sibling parity gap, same-day schema replacement, release follow-up, or structural/test debt in previously merged code. A PR may be marked `Y` in **both** columns.
 
-| Date | SHA / PR | Package | Summary (README level) | North-Star | Debt / Follow-Up |
-| --- | --- | --- | --- | :---: | :---: |
-| 2026-12-08 | `4799204` (#108) | Telemetry 1.9.7 | Security/retry fix | N | Y |
-| 2026-12-07 | `bc09211` (#107) | Yale Lock 0.3.0 | Publish Yale lock driver & first-gen Assure | Y | N |
-| 2026-11-30 | `82e092a` (#102) | Telemetry 1.9.6 + CI | Hub install fix & Groovy 2.4 compile gate | Y | Y |
-| 2026-11-27 | `1ce9e93` (#100) | Telemetry 1.9.5 | Device states in daily hub report | Y | N |
-| 2026-11-23 | `93efb11` (#99) | Integration 1.4.21 | Timed-out read fix (revises #25/#56) | N | Y |
-| 2026-11-22 | `5ea151f` (#96) | Integration 1.4.20 | Shared-code booking fix | N | Y |
-| 2026-11-20 | `7332115` (#94) | Integration 1.4.19 | Security fix | N | Y |
-| 2026-11-20 | `9f0d2ae` (#92) | Telemetry 1.9.4 | Local endpoint registration | Y | N |
-| 2026-11-19 | `fbe71df` (#90) | Telemetry 1.9.3 | Report managed/code-lock flags after #83 | Y | Y |
-| 2026-11-19 | `bf06c8f` (#89) | Integration 1.4.18 | Release follow-up for #88 help text | N | Y |
-| 2026-11-19 | `2cd92ba` (#88) | Telemetry 1.9.2 | Security/coexistence update | Y | Y |
-| 2026-11-18 | `46dfa92` (#87) | Integration 1.4.17 | Remove unused outbound webhook/registration | Y | Y |
-| 2026-11-17 | `7ab2d03` (#85) | Telemetry 1.9.1 | Temperature scale & thermostat modes (after #81) | Y | Y |
-| 2026-11-16 | `ff84a6e` (#83) | Telemetry 1.9.0 | Unified Locks list & switches (replaces #81) | Y | Y |
-| 2026-11-16 | `d421009` (#81) | Telemetry 1.8.0 | Opt-in lock and device control without Maker API | Y | N |
-| 2026-11-15 | `0aa607b` (#78) | Telemetry 1.7.0 | Code-in-use check | Y | N |
-| 2026-11-06 | `4715c6e` (#76) | Telemetry 1.6.6 | Security/confirmation fix | N | Y |
-| 2026-11-06 | `0e6b261` (#75) | Repo-wide | HPM manifest schema & category/tag enforcement | Y | Y |
-| 2026-11-06 | `d2910bf` (#74) | Telemetry tests | Regression test coverage | Y | Y |
-| 2026-11-06 | `ba948aa` (#73) | Integration 1.4.16 | Duplicate & hidden-code fix | N | Y |
-| 2026-11-05 | `7afeb91` (#72) | Telemetry 1.6.4/1.6.5 | Security fix & Select all/Clear UI | Y | Y |
-| 2026-11-05 | `3807c9d` (#69) | Telemetry 1.6.3 | Security fix | N | Y |
-| 2026-11-05 | `4bcc129` (#68) | Integration 1.4.15 | Security fix | N | Y |
-| 2026-11-05 | `85d8211` (#67) | Docs / Tests | Add `SECURITY.md`, `CONTRIBUTING.md`, neutral fixtures | Y | Y |
-| 2026-11-05 | `ab79b42` (#65) | Integration 1.4.14 | Numeric code & ambiguous name fix | N | Y |
-| 2026-11-05 | `264551c` (#62) | Integration 1.4.13 | Case-insensitive match & leading-zero warning | N | Y |
-| 2026-11-05 | `675eae5` (#60) | Integration 1.4.12 | Write confirmation fix | N | Y |
-| 2026-11-05 | `a5d8895` (#58) | Integration 1.4.11 | Encrypted/unreadable lock-code handling | N | Y |
-| 2026-11-04 | `7119bb1` (#56) | Integration 1.4.10 | Defer writes while lock codes unread | N | Y |
-| 2026-11-04 | `f86dc28` (#54) | Integration 1.4.9 | Previous-prefix handling | N | Y |
+| Date | SHA / PR | Package | Summary (README level) | North-Star | Debt / Follow-Up | Follow-Up / Debt Evidence (earlier commit/PR; merge-commit `file:line`) |
+| --- | --- | --- | --- | :---: | :---: | --- |
+| 2026-12-08 | `4799204` (#108) | Telemetry 1.9.7 | Security/retry fix | N | Y | Corrects `be128a0` (#8); `4799204:signalbricksTelemetry/app.groovy:2746` |
+| 2026-12-07 | `bc09211` (#107) | Yale Lock 0.3.0 | Publish Yale lock driver & first-gen Assure | Y | N | — |
+| 2026-11-30 | `82e092a` (#102) | Telemetry 1.9.6 + CI | Hub install fix & Groovy 2.4 compile gate | Y | Y | Fixes `1ce9e93` (#100); `82e092a:signalbricksTelemetry/app.groovy:252-254` |
+| 2026-11-27 | `1ce9e93` (#100) | Telemetry 1.9.5 | Device states in daily hub report | Y | N | — |
+| 2026-11-23 | `93efb11` (#99) | Integration 1.4.21 | Timed-out read fix (revises #25/#56) | N | Y | Revises `ba69ce7` (#25), `7119bb1` (#56); `93efb11:signalbricksIntegration/app.groovy:528` |
+| 2026-11-22 | `5ea151f` (#96) | Integration 1.4.20 | Shared-code booking fix | N | Y | Fixes `b9dafc8`; `5ea151f:signalbricksIntegration/app.groovy:187` |
+| 2026-11-20 | `7332115` (#94) | Integration 1.4.19 | Security fix | N | Y | Fixes `b9dafc8`; `7332115:signalbricksIntegration/app.groovy:1712` |
+| 2026-11-20 | `9f0d2ae` (#92) | Telemetry 1.9.4 | Local endpoint registration | Y | N | — |
+| 2026-11-19 | `fbe71df` (#90) | Telemetry 1.9.3 | Report managed/code-lock flags | Y | N | — |
+| 2026-11-19 | `bf06c8f` (#89) | Integration 1.4.18 | Release follow-up for #88 help text | N | Y | Releases un-bumped edit from `2cd92ba` (#88); `bf06c8f:signalbricksIntegration/app.groovy:4` |
+| 2026-11-19 | `2cd92ba` (#88) | Telemetry 1.9.2 | Security/coexistence update | Y | Y | Updates `8661468` (#42), `33be542` (#50), `7afeb91` (#72); `2cd92ba:signalbricksTelemetry/app.groovy:1549` |
+| 2026-11-18 | `46dfa92` (#87) | Integration 1.4.17 | Remove unused outbound webhook/registration | Y | Y | Removes legacy code from `b9dafc8`; `46dfa92:signalbricksIntegration/app.groovy:508` |
+| 2026-11-17 | `7ab2d03` (#85) | Telemetry 1.9.1 | Temperature scale, thermostat modes & live state read | Y | Y | Fixes cached read in `d421009` (#81); `7ab2d03:signalbricksTelemetry/app.groovy:3384` |
+| 2026-11-16 | `ff84a6e` (#83) | Telemetry 1.9.0 | Unified Locks list & switches (replaces #81) | Y | Y | Replaces `d421009` (#81) schema; `ff84a6e:signalbricksTelemetry/app.groovy:353,657` |
+| 2026-11-16 | `d421009` (#81) | Telemetry 1.8.0 | Opt-in lock and device control without Maker API | Y | N | — |
+| 2026-11-15 | `0aa607b` (#78) | Telemetry 1.7.0 | Code-in-use check | Y | N | — |
+| 2026-11-06 | `4715c6e` (#76) | Telemetry 1.6.6 | Security/confirmation fix | N | Y | Fixes `be128a0` (#8), `76fb8c2` (#5); `4715c6e:signalbricksTelemetry/app.groovy:2605` |
+| 2026-11-06 | `0e6b261` (#75) | Repo-wide | HPM manifest schema & category/tag enforcement | Y | Y | Fixes `a0aeba8`, `0fac884` manifests; `0e6b261:.github/scripts/check-manifests.py:31-55` |
+| 2026-11-06 | `d2910bf` (#74) | Telemetry tests | Regression test coverage | Y | N | — |
+| 2026-11-06 | `ba948aa` (#73) | Integration 1.4.16 | Duplicate & hidden-code fix | N | Y | Fixes `b9dafc8`, `ab79b42` (#65); `ba948aa:signalbricksIntegration/app.groovy:1178` |
+| 2026-11-05 | `7afeb91` (#72) | Telemetry 1.6.4/1.6.5 | Security fix & Select all/Clear UI | Y | Y | Fixes `8661468` (#42), `488516d` (#21); `7afeb91:signalbricksTelemetry/app.groovy:1588` |
+| 2026-11-05 | `3807c9d` (#69) | Telemetry 1.6.3 | Security fix | N | Y | Fixes `34abf8b` (#10); `3807c9d:signalbricksTelemetry/app.groovy:350-355` |
+| 2026-11-05 | `4bcc129` (#68) | Integration 1.4.15 | Security fix | N | Y | Fixes `40005e2` (#35); `4bcc129:signalbricksIntegration/app.groovy:2711-2716` |
+| 2026-11-05 | `85d8211` (#67) | Docs / Tests | Add `SECURITY.md`, `CONTRIBUTING.md`, neutral fixtures | Y | N | — |
+| 2026-11-05 | `ab79b42` (#65) | Integration 1.4.14 | Numeric code & ambiguous name fix | N | Y | Fixes `b9dafc8`, `264551c` (#62); `ab79b42:signalbricksIntegration/app.groovy:1169-1170` |
+| 2026-11-05 | `264551c` (#62) | Integration 1.4.13 | Case-insensitive match & leading-zero warning | N | Y | Fixes `675eae5` (#60); `264551c:signalbricksIntegration/app.groovy:239-243` |
+| 2026-11-05 | `675eae5` (#60) | Integration 1.4.12 | Write confirmation fix | N | Y | Fixes `908e4a2`; `675eae5:signalbricksIntegration/app.groovy:1122-1125` |
+| 2026-11-05 | `a5d8895` (#58) | Integration 1.4.11 | Encrypted/unreadable lock-code handling | N | Y | Fixes `b9dafc8`, `7119bb1` (#56); `a5d8895:signalbricksIntegration/app.groovy:842-845` |
+| 2026-11-04 | `7119bb1` (#56) | Integration 1.4.10 | Defer writes while lock codes unread | N | Y | Fixes `b9dafc8`, `ba69ce7` (#25); `7119bb1:signalbricksIntegration/app.groovy:1044` |
+| 2026-11-04 | `f86dc28` (#54) | Integration 1.4.9 | Previous-prefix handling | N | Y | Fixes `b9dafc8`; `f86dc28:signalbricksIntegration/app.groovy:60-65` |
 
-- **Evidence summary:** Across these 30 PRs (engineering effort/time per PR is not measured and is [Unverified](#unverified)), **5 PRs** are pure north-star feature/driver advances (`#78`, `#81`, `#92`, `#100`, `#107`), **10 PRs** combine north-star improvement with debt reduction or follow-up (`#67`, `#72`, `#74`, `#75`, `#83`, `#85`, `#87`, `#88`, `#90`, `#102`), and **15 PRs** are purely reactive fixes or release follow-ups (`#54`–`#65`, `#68`–`#69`, `#73`, `#76`, `#89`, `#94`, `#96`, `#99`, `#108`).
+- **Evidence summary:** Across these 30 PRs (engineering effort/time per PR is not measured and is [Unverified](#unverified)), **8 PRs** are pure north-star feature, test, or governance advances (`#67`, `#74`, `#78`, `#81`, `#90`, `#92`, `#100`, `#107`), **7 PRs** combine north-star improvement with debt reduction or follow-up (`#72`, `#75`, `#83`, `#85`, `#87`, `#88`, `#102`), and **15 PRs** are purely reactive fixes or release follow-ups (`#54`, `#56`, `#58`, `#60`, `#62`, `#65`, `#68`, `#69`, `#73`, `#76`, `#89`, `#94`, `#96`, `#99`, `#108`).
 - **Impact:** If new capabilities continue landing on top of two 3k–3.8k-line monoliths without Groovy 2.4 harness execution (`.github/workflows/ci.yml:24-59`) or shared test sandboxes (`docs/audits/2026-12-agent-engineering.md` §1–§2), then reactive patch chains and parity follow-ups will likely continue alongside feature work.
 - **Follow-up:** Open a follow-up issue to prioritize the systemic CI and harness guardrails ahead of the next round of SignalBricks feature work.
 
@@ -180,7 +180,7 @@ Stated repository north star (`README.md:3`): *"enable capabilities not natively
 
 - **Status:** Still present on `main` (`9f65e74`)
 - **Evidence (at `9f65e74`):**
-  - **Beta-channel duplication on `main`:** `.github/scripts/check-manifests.py:121-135,187-204` (`61bd0b6`, PR #15, `2026-10-26`) actively supports a distinct `betaVersion`/`betaLocation` release workflow (`signalbricksTelemetry/README.md:80-114`), and requires `signalbricksTelemetry/beta/app.groovy` (3,778 lines) to remain byte-identical to `signalbricksTelemetry/app.groovy` whenever no beta is active (`.github/scripts/check-manifests.py:193-199`). In git history on `main`, across all **52 commits** from `61bd0b6` through `9f65e74`, `beta/app.groovy` differed from `app.groovy` in **0 commits** while CI ran all 9 Telemetry harnesses and both Groovy compilers against both identical copies (`.github/workflows/ci.yml:40-50,69-80`; see `2026-12-agent-engineering.md` §2–§3). Whether beta releases are staged outside `main` or planned for future releases is [Unverified](#unverified).
+  - **Beta-channel duplication on `main`:** `.github/scripts/check-manifests.py:121-135,187-204` (`61bd0b6`, PR #15, `2026-10-26`) actively supports a distinct `betaVersion`/`betaLocation` release workflow (`signalbricksTelemetry/README.md:80-114`), and requires `signalbricksTelemetry/beta/app.groovy` (3,778 lines) to remain byte-identical to `signalbricksTelemetry/app.groovy` whenever no beta is active (`.github/scripts/check-manifests.py:193-199`). In git history on `main`, across all **52 commits** from `61bd0b6` through `9f65e74`, `beta/app.groovy` differed from `app.groovy` in **0 commits**. At `9f65e74`, `.github/workflows/ci.yml` runs all 9 Telemetry harnesses against `beta/app.groovy` (`.github/workflows/ci.yml:38-57`) and compiles `beta/app.groovy` under both `GROOVY_IMAGE` (`.github/workflows/ci.yml:17,69-73`) and `GROOVY_24_IMAGE` (`.github/workflows/ci.yml:19,76-80`; see `2026-12-agent-engineering.md` §2–§3). Those checks arrived incrementally: `beta/` harness execution and the Groovy 4.0 compile check entered in `61bd0b6` (PR #15, `2026-10-26`) when Telemetry had 1 harness (`LockManagementHarness.groovy`, added in `b93050d`, PR #7, `2026-10-26`); the other 8 Telemetry harnesses arrived in `54affad` (PR #32, `2026-10-27`, `RelocateHarness`), `8661468` (PR #42, `2026-10-29`, `FullControlHarness`), `750b9e8` (PR #45, `2026-10-29`, `ConnectHarness`), `a233a77` (PR #47, `2026-10-29`, `ReconnectHarness`), `33be542` (PR #50, `2026-10-29`, `HubReportHarness`), `0aa607b` (PR #78, `2026-11-15`, `CodeInUseHarness`), and `d421009` (PR #81, `2026-11-16`, `DeviceControlHarness` and `SettingsMigrationHarness`); the Groovy 2.4 compile check arrived in `82e092a` (PR #102, `2026-11-30`). Historical CI cost per PR and whether beta releases are staged outside `main` or planned for future releases are [Unverified](#unverified).
   - **Boilerplate version-bump churn:** 12 of 17 harnesses hardcode app version strings, driving 146 version-only file edits across 36 of 60 PRs (see `2026-12-agent-engineering.md` §2).
   - **Missing guardrails:** CI still runs harnesses only on `GROOVY_IMAGE` (`groovy:4.0-jdk17`, `.github/workflows/ci.yml:17,47`), auto-stubs arbitrary `hubitat.*` names (`.github/scripts/groovy-parse-check.groovy:21-25`), skips drivers without a source version (`.github/scripts/check-manifests.py:178-182`), and does not warn when a package source file changes without a version bump (`2cd92ba` PR #88 -> `bf06c8f` PR #89).
 - **Impact:** If CI duplicates work on identical `beta/app.groovy` copies and contributors maintain hardcoded version strings in 12 harnesses while Groovy 2.4 harness execution and source-bump checks remain absent, then CI overhead stays high while key hub-compatibility risks remain unchecked.
@@ -229,4 +229,4 @@ The following items were **not available to this audit** from the local checkout
 2. **External service response formats:** Live DNS Made Easy update responses (for example, exact HTTP 200 error-body strings returned on invalid credentials or record IDs) were not tested against `cp.dnsmadeeasy.com`.
 3. **Groovy 2.4 / 4.0 harness and compile execution:** Docker daemon is unavailable and `groovy` is not installed locally, so neither `groovy-parse-check.groovy` nor the 17 test harnesses could be executed in this environment.
 4. **Live `gitleaks` history scan:** `gitleaks` is not installed locally, so secret-scan status across full git history and safe removal of `.gitleaksignore:4` could not be verified by running `gitleaks`.
-5. **Operational usage, beta staging, defect reports, and engineering effort:** External user bug reports, whether beta releases are staged on non-`main` branches or planned operationally, whether any active hub still runs pre-1.3.5 `signalbricksIntegration`, GitHub PR review threads/Actions logs, and engineering time/effort per PR were not available to this audit.
+5. **Operational usage, beta staging, historical CI cost, defect reports, and engineering effort:** External user bug reports, whether beta releases are staged on non-`main` branches or planned operationally, whether any active hub still runs pre-1.3.5 `signalbricksIntegration`, historical CI cost per PR (GitHub Actions run history), GitHub PR review threads, and engineering time/effort per PR were not available to this audit.
