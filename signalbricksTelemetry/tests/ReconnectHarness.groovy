@@ -144,7 +144,7 @@ String INGEST_2 = 'sbit_fakeingesttokenfakeingesttoken22'
 List tokens = []
 def track = { tokens << app.state.accessToken; app.state.accessToken }
 
-check('version is 1.9.7', app.appNameAndVersion() == 'SignalBricks Telemetry 1.9.7')
+check('version is 1.10.0', app.appNameAndVersion() == 'SignalBricks Telemetry 1.10.0')
 
 // --- A connected hub with lock code management on: slot rules, fingerprint key,
 // approvals, full control and a pending code change ---
