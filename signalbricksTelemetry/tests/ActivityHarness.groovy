@@ -54,14 +54,18 @@ abstract class HubitatStub extends Script {
     long clock = 1_793_318_400_000L
     long now() { clock }
     List scheduled = []
+    // One-shots (runIn) and crons (schedule) are kept apart. As on the hub, a runIn
+    // with overwrite replaces every job of that handler, a cron included.
     void runIn(Number secs, String handler, Map opts = [:]) {
         if (opts?.overwrite != false) scheduled.removeAll { it.handler == handler }
-        scheduled << [secs: secs, handler: handler, data: opts?.data]
+        scheduled << [kind: 'once', secs: secs, handler: handler, data: opts?.data]
     }
     void schedule(String cron, String handler) {
-        scheduled.removeAll { it.handler == handler }
-        scheduled << [cron: cron, handler: handler]
+        scheduled.removeAll { it.handler == handler && it.kind == 'cron' }
+        scheduled << [kind: 'cron', cron: cron, handler: handler]
     }
+    def cronFor(String handler) { scheduled.find { it.kind == 'cron' && it.handler == handler } }
+    def onceFor(String handler) { scheduled.find { it.kind == 'once' && it.handler == handler } }
     void unschedule(String handler = null) { if (handler) scheduled.removeAll { it.handler == handler } else scheduled.clear() }
     Boolean throwOnLocationSubscribe = false
     Boolean throwOnDeviceSubscribe = false
@@ -165,7 +169,8 @@ def recent = new FakeLock(id: '101', displayName: 'Side door', typeName: 'X', co
 def plain = new FakeLock(id: '9', displayName: 'Shed lock', typeName: 'X', commands: [], lastActivity: new Date(T0 - 10 * H))
 def never = new FakeLock(id: '60', displayName: 'New lock', typeName: 'X', commands: ['ping'])
 def door = new FakeLock(id: '63', displayName: 'Patio door', typeName: 'Zigbee Contact', caps: ['ContactSensor'], commands: ['refresh'], lastActivity: new Date(T0 - 30 * H), attrs: [contact: 'closed'])
-app.locks = [front, back, recent, plain, never]
+def keypad = new FakeLock(id: '61', displayName: 'Keypad', typeName: 'X', caps: ['LockCodes'], commands: ['refresh'], lastActivity: new Date(T0 - 20 * H))
+app.locks = [front, back, recent, plain, never, keypad]
 app.contactSensors = [door]
 
 def activityPosts = { app.posts.findAll { it.cb == 'activityCallback' } }
@@ -192,11 +197,21 @@ def p = activityPosts()[0]
 check('post: to <ingest>/activity with the ingestion token', p.params.uri == 'https://ingest.example.invalid/v1/webhooks/hubitat/activity' && p.params.headers.Authorization == "Bearer ${INGEST}".toString())
 Map b = bodyOf(p)
 check('post: schemaVersion 1, sentAt now, only those keys', b.keySet() == ['schemaVersion', 'sentAt', 'devices'] as Set && b.schemaVersion == 1 && b.sentAt == T0)
-check("post: devices by id, never-active left out (${b.devices*.deviceId})", b.devices*.deviceId == ['9', '57', '58', '63', '101'])
+check("post: devices by id, never-active left out (${b.devices*.deviceId})", b.devices*.deviceId == ['9', '57', '58', '61', '63', '101'])
 check('post: entries carry deviceId, lastActivity and polled only', b.devices.every { it.keySet() - ['deviceId', 'lastActivity', 'polled'] == [] as Set })
 check('post: lastActivity from a Date or a number', b.devices.find { it.deviceId == '57' }.lastActivity == T0 - 5 * H && b.devices.find { it.deviceId == '58' }.lastActivity == T0 - 6 * H)
+check('post: a keypad without the Lock capability is never polled', !b.devices.find { it.deviceId == '61' }.containsKey('polled'))
 check('post: polled only on locks with ping or refresh', b.devices.findAll { it.polled }*.deviceId == ['57', '58', '101'] && b.devices.every { !it.containsKey('polled') || it.polled == true })
 check('post: no names, attributes or codes', !p.params.body.contains('Front door') && !p.params.body.contains('24681357') && !p.params.body.contains('Guest') && !p.params.body.contains('locked'))
+
+// The platform doc's example (docs/hub-reporting.md, hub-report-example: activity) has the same shape
+File root = new File(args[0]).absoluteFile.parentFile
+if (root.name == 'beta') root = root.parentFile
+Map docActivity = new JsonSlurper().parseText(new File(root, 'tests/fixtures/hub-activity.example.json').text)
+check('doc example: same top-level keys', docActivity.keySet() == b.keySet())
+check('doc example: entries use only the keys the app sends, with the same types',
+    docActivity.devices.every { e -> e.keySet() - ['deviceId', 'lastActivity', 'polled'] == [] as Set && e.deviceId instanceof String && e.deviceId ==~ /[0-9]{1,20}/ &&
+        e.lastActivity instanceof Number && (!e.containsKey('polled') || e.polled == true) })
 
 // --- Quiet-lock check ---
 List queued = app.atomicState.quietLockQueue as List
@@ -206,12 +221,15 @@ check('quiet: queue worked shortly', app.scheduled.find { it.handler == 'quietLo
 app.quietLockCheckNext()
 check('quiet: first lock pinged (ping preferred over refresh)', front.calls == ['ping'])
 check('quiet: next one in 20 s', app.scheduled.find { it.handler == 'quietLockCheckNext' }?.secs == 20)
+// The hourly run while a queue is being worked doesn't shorten its gap
+app.activityCheck()
+check('quiet: a running queue keeps its 20 s gap', app.onceFor('quietLockCheckNext')?.secs == 20)
 app.quietLockCheckNext()
 check('quiet: lock without ping refreshed', back.calls == ['refresh'])
 app.quietLockCheckNext()
 check('quiet: never-active lock pinged', never.calls == ['ping'])
 check('quiet: queue empty, no further timer after the last', (app.atomicState.quietLockQueue as List).isEmpty())
-check('quiet: recent lock, lock without commands and the sensor not checked', recent.calls.isEmpty() && plain.calls.isEmpty() && door.calls.isEmpty())
+check('quiet: recent lock, lock without commands, the keypad and the sensor not checked', recent.calls.isEmpty() && plain.calls.isEmpty() && door.calls.isEmpty() && keypad.calls.isEmpty())
 
 // An hour later the locks are still quiet (no answer): not checked again within 4 h
 app.clock = T0 + H
@@ -262,7 +280,7 @@ app.throwOnPost = false
 // --- Callback and page line ---
 app.clock = T0
 app.activityCallback(new FakeResp(status: 503, body: 'x'), [:])
-check('callback: error keeps the status only', app.state.lastActivityError.toString().endsWith('HTTP 503') && app.logged[-1] == 'SignalBricks Telemetry: device activity not accepted (HTTP 503)')
+check('callback: error keeps the status only', app.state.lastActivityError.toString().endsWith('HTTP 503') && app.logged[-1] == 'SignalBricks Telemetry: device activity not accepted: HTTP 503')
 app.activityCallback(new FakeResp(status: 202, body: '{}'), [:])
 check('callback: success records the time and clears the error', app.state.lastActivityAt == T0 && app.state.lastActivityError == null)
 check('page line: last sent', app.activityStatus()?.contains('<b>Device activity:</b> last sent '))
@@ -270,7 +288,43 @@ check('page line: last sent', app.activityStatus()?.contains('<b>Device activity
 // --- After install/Done, and HPM updates from before 1.10.0 ---
 app.scheduled.clear()
 app.updated()
-check('updated: activity sent in 90 s', app.scheduled.find { it.handler == 'activityCheck' && it.secs != null }?.secs == 90 || app.scheduled.any { it.handler == 'activityCheck' && it.secs == 90 })
+check('updated: one activity post in 90 s, on its own handler', app.onceFor('activityCheckSoon')?.secs == 90 && !app.onceFor('activityCheck'))
+check('updated: the hourly cron survives', app.cronFor('activityCheck')?.cron == '17 20 * * * ?')
+app.posts.clear()
+app.activityCheckSoon()
+check('activityCheckSoon posts the activity', activityPosts().size() == 1)
+app.scheduled.clear()
+app.installed()
+check('installed: the hourly cron survives the one-shot', app.cronFor('activityCheck')?.cron == '17 20 * * * ?' && app.onceFor('activityCheckSoon')?.secs == 90)
+
+// --- Rejected posts stop the lock checks until one is accepted, or Done ---
+app.locks = [front]
+front.calls.clear()
+front.lastActivity = new Date(0L)
+app.state.quietLockChecks = [:]
+app.atomicState.quietLockQueue = ['57']
+app.activityCallback(new FakeResp(status: 401, body: 'x'), [:])
+check('rejected: 401 shows the Reconnect message', app.state.lastActivityError.toString().endsWith('SignalBricks rejected the token. Reconnect to SignalBricks.') && app.state.activityRejected == 401)
+check('rejected: the queue is dropped', (app.atomicState.quietLockQueue as List).isEmpty())
+app.atomicState.quietLockQueue = ['57']
+app.quietLockCheckNext()
+check('rejected: a queued check does nothing', front.calls.isEmpty() && (app.atomicState.quietLockQueue as List).isEmpty())
+app.clock = T0 + 40 * H
+app.activityCheck()
+check('rejected: the hourly run queues no lock but still posts', (app.atomicState.quietLockQueue as List).isEmpty() && activityPosts().size() >= 1)
+app.activityCallback(new FakeResp(status: 202, body: '{}'), [:])
+check('accepted again: checks resume', app.state.activityRejected == null)
+app.activityCallback(new FakeResp(status: 404, body: 'x'), [:])
+app.updated()
+check('rejected then Done: checks resume', app.state.activityRejected == null)
+app.activityCallback(new FakeResp(status: 503, body: 'x'), [:])
+check('a 503 doesn\'t stop the checks', app.state.activityRejected == null)
+app.state.remove('sbToken')
+app.atomicState.quietLockQueue = ['57']
+app.quietLockCheckNext()
+check('disconnected: a queued check does nothing', front.calls.isEmpty())
+app.state.sbToken = INGEST
+app.clock = T0
 app.state.remove('activityScheduled')
 app.scheduled.clear()
 app.dailyCheckIn()
@@ -278,7 +332,7 @@ check('daily check-in: schedules the hourly activity on a hub updated by HPM', a
 
 // --- Disconnect ---
 app.appButtonHandler('btnDisconnect')
-check('disconnect: hourly activity and the queue unscheduled, state cleared', !app.scheduled.any { it.handler in ['activityCheck', 'quietLockCheckNext'] } &&
+check('disconnect: hourly activity and the queue unscheduled, state cleared', !app.scheduled.any { it.handler in ['activityCheck', 'activityCheckSoon', 'quietLockCheckNext'] } &&
     app.state.lastActivityAt == null && app.atomicState.quietLockChecks == null && app.state.activityScheduled == null)
 
 println(fails ? "${fails} FAILED" : 'ALL PASS')

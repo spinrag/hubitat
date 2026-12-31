@@ -156,7 +156,7 @@ It never contains codes, code names or guest names. SignalBricks raises alerts f
 
 Since 1.10.0 the app sends SignalBricks each selected device's last activity on the hub every hour: the time the hub last heard anything from the device. Device ids and times only, no names or readings. SignalBricks uses it to tell you when a lock or sensor stops responding, even while its battery still reads full.
 
-A lock nobody uses can be quiet for days. So the app checks each selected lock that has been quiet for 4 hours, with a ping (or a refresh when the driver has no ping), one lock every 20 seconds and at most once every 4 hours per lock. Locks whose driver has neither command aren't checked. The **Connection** section shows when the activity was last sent.
+A lock nobody uses can be quiet for days. So the app checks each lock selected under **Locks** (keypads from before 1.8.0 aren't) that has been quiet for 4 hours, with a ping (or a refresh when the driver has no ping), one lock every 20 seconds and at most once every 4 hours per lock. Locks whose driver has neither command aren't checked. The **Connection** section shows when the activity was last sent. If SignalBricks refuses it (token revoked, hub removed), the checks stop until a post is accepted again, or until Done or Reconnect.
 
 ## What SignalBricks may do (optional)
 
@@ -237,7 +237,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) before opening an issue or pull reques
 
 - **By default, door codes (PINs) are never sent**, only the name of the code used. The app removes every code field from events before sending them, and the [daily hub report](#daily-hub-report) only counts occupied slots. The [device activity](#device-activity) carries device ids and times only.
 - **Include door codes (optional, off by default).** When you and your organization's admin both turn it on, SignalBricks keeps only a keyed hash of the code used. See [Door codes in telemetry](#door-codes-in-telemetry-optional).
-- **Control is opt-in.** SignalBricks changes codes only when door code management is on, and only for the locks and slots you allow; it controls devices only when lock or device control is on, and only those you select.
+- **Control is opt-in.** SignalBricks changes codes only when door code management is on, and only for the locks and slots you allow; it controls devices only when lock or device control is on, and only those you select. The one thing the app does on its own: it checks a selected lock that has been quiet for 4 hours with a status read (ping, or refresh when the driver has no ping), which locks or unlocks nothing.
 - **No shared secret.** Connect uses OAuth with PKCE, so the app stores no client secret. The hub's access token is replaced after every Connect and Reconnect.
 - Events go only to the SignalBricks ingestion address returned during Connect. Nothing is sent until the hub is connected.
 

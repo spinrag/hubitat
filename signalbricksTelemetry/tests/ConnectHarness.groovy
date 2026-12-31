@@ -48,8 +48,16 @@ abstract class HubitatStub extends Script {
     void href(Map m) {}
     Map render(Map m) { m }
     long now() { System.currentTimeMillis() }
-    void runIn(Number secs, String handler, Map opts = [:]) {}
-    void schedule(String cron, String handler) {}
+    List scheduled = []
+    // As on the hub: a runIn with overwrite replaces every job of that handler, a cron included
+    void runIn(Number secs, String handler, Map opts = [:]) {
+        if (opts?.overwrite != false) scheduled.removeAll { it.handler == handler }
+        scheduled << [kind: 'once', secs: secs, handler: handler]
+    }
+    void schedule(String cron, String handler) {
+        scheduled.removeAll { it.handler == handler && it.kind == 'cron' }
+        scheduled << [kind: 'cron', cron: cron, handler: handler]
+    }
     void unschedule(String handler = null) {}
     void subscribe(Object... args) {}
     void unsubscribe() {}
@@ -108,6 +116,8 @@ pages.connected = result.data
 check('connected: token exchange with the code and the verifier', app.http.size() == 1 && new JsonSlurper().parseText(app.http[0].body).code == 'fake-auth-code-1')
 check('connected: state connected, verifier single use', app.state.sbToken == INGEST_TOKEN && app.state.pkceVerifier == null && !app.state.lastError)
 check('connected: html 200', result.contentType == 'text/html' && result.status == 200)
+check('connected: hourly device activity scheduled, and one post shortly',
+    app.scheduled.any { it.kind == 'cron' && it.handler == 'activityCheck' } && app.scheduled.any { it.kind == 'once' && it.handler == 'activityCheckSoon' && it.secs == 90 })
 
 // --- Connection failed: the exchange returns an error ---
 app.http.clear()

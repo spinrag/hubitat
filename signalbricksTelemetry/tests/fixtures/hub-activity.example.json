@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "sentAt": 1793318400000,
+  "devices": [
+    { "deviceId": "57", "lastActivity": 1793317000000, "polled": true },
+    { "deviceId": "63", "lastActivity": 1793290000000 }
+  ]
+}

@@ -531,7 +531,7 @@ void installed() {
     ensureAccessToken()
     initialize()
     sendHubReport('installed')
-    runIn(ACTIVITY_AFTER_SAVE_SECONDS, 'activityCheck', [overwrite: true])
+    runIn(ACTIVITY_AFTER_SAVE_SECONDS, 'activityCheckSoon', [overwrite: true])
 }
 
 void updated() {
@@ -546,7 +546,9 @@ void updated() {
     // on or was registered.
     if (!syncFeatures(!migrating)) registerWithPlatform()
     sendHubReport('updated')
-    runIn(ACTIVITY_AFTER_SAVE_SECONDS, 'activityCheck', [overwrite: true])
+    // Done: a rejected post may pass now, so the quiet-lock checks resume
+    state.remove('activityRejected')
+    runIn(ACTIVITY_AFTER_SAVE_SECONDS, 'activityCheckSoon', [overwrite: true])
 }
 
 // --- What SignalBricks may do ---
@@ -925,8 +927,10 @@ void appButtonHandler(String btn) {
         unschedule('dailyCheckIn')
         atomicState.remove('checkInSecond')
         unschedule('activityCheck')
+        unschedule('activityCheckSoon')
         unschedule('quietLockCheckNext')
         state.remove('activityScheduled')
+        state.remove('activityRejected')
         state.remove('lastActivityAt')
         state.remove('lastActivityError')
         atomicState.remove('quietLockQueue')
@@ -1297,6 +1301,8 @@ Map handleOauthCallback() {
         scheduleDailyCheckIn()
         // The first report after the first Connect counts as the install
         sendHubReport(state.lastReportAt ? 'updated' : 'installed')
+        state.remove('activityRejected')
+        runIn(ACTIVITY_AFTER_SAVE_SECONDS, 'activityCheckSoon', [overwrite: true])
         return renderPage(true, 'Connected', 'This hub is now connected to SignalBricks and sends its telemetry there.',
             'Reopen the app: it shows <b>Status: Connected</b>. You can close this window.')
     }
@@ -2028,7 +2034,19 @@ Long lastActivityMs(d) {
     return last instanceof Date ? last.time : (last instanceof Number ? last.longValue() : null)
 }
 
-// Selected locks the app can check when quiet: they have ping or refresh
+// Locks picked under Locks with the Lock capability: never keypads from the
+// pre-1.8.0 list (sleepy battery devices that can't answer a check)
+List quietLocks() {
+    return ((locks ?: []) as List).unique { it.id.toString() }.findAll { d ->
+        try {
+            return d.hasCapability('Lock') == true
+        } catch (Exception e) {
+            return false
+        }
+    }
+}
+
+// Those locks the app can check when quiet: they have ping or refresh
 Boolean quietCheckable(d) {
     return hasDeviceCommand(d, 'ping') || hasDeviceCommand(d, 'refresh')
 }
@@ -2036,7 +2054,7 @@ Boolean quietCheckable(d) {
 // The activity entries: up to 200, by device id. A device that can't be read is skipped.
 List activityDevices() {
     Map subs = subscribedAttributes()
-    Set lockIds = allLocks().collect { it.id.toString() } as Set
+    Set lockIds = quietLocks().collect { it.id.toString() } as Set
     List ids = subs.keySet().findAll { it ==~ /[0-9]{1,20}/ }.sort { a, b -> a.length() <=> b.length() ?: a <=> b }
     List out = []
     for (String id in ids) {
@@ -2056,10 +2074,18 @@ List activityDevices() {
 }
 
 // Scheduled hourly (and shortly after install and Done): checks quiet locks, then posts the activity
+// One post shortly after install, Done or Connect. Its own handler: a runIn on
+// activityCheck would replace the hourly schedule on it.
+void activityCheckSoon() {
+    activityCheck()
+}
+
 void activityCheck() {
     if (!state.sbToken || !isHttps(state.ingestUrl)) return
     try {
-        queueQuietLocks()
+        // SignalBricks refused the last post (token or hub gone): no lock checks until it accepts one
+        if (state.activityRejected) atomicState.quietLockQueue = []
+        else queueQuietLocks()
     } catch (Exception e) {
         log.warn "SignalBricks Telemetry: quiet lock check skipped (${e.class.simpleName})"
     }
@@ -2097,10 +2123,17 @@ Boolean sendActivity() {
 void activityCallback(resp, Map data) {
     if (resp.hasError()) {
         int status = resp.getStatus()
-        log.warn "SignalBricks Telemetry: device activity not accepted (HTTP ${status})"
-        state.lastActivityError = "${new Date().format('yyyy-MM-dd HH:mm')} HTTP ${status}"
+        String msg = status == 401 ? 'SignalBricks rejected the token. Reconnect to SignalBricks.' : "HTTP ${status}"
+        log.warn "SignalBricks Telemetry: device activity not accepted: ${msg}"
+        state.lastActivityError = "${new Date().format('yyyy-MM-dd HH:mm')} ${msg}"
+        // Rejected for good (token revoked, hub deleted): stop checking locks until a post is accepted
+        if (status in [401, 403, 404]) {
+            state.activityRejected = status
+            atomicState.quietLockQueue = []
+        }
         return
     }
+    state.remove('activityRejected')
     state.remove('lastActivityError')
     state.lastActivityAt = now()
     logDebug 'device activity sent'
@@ -2119,10 +2152,12 @@ String activityStatus() {
 // Queues each checkable lock quiet for QUIET_LOCK_CHECK_MS and not checked
 // within it; the queue is worked one lock every QUIET_LOCK_CHECK_GAP_SECONDS
 void queueQuietLocks() {
-    List lockList = allLocks()
+    List lockList = quietLocks()
     Set selected = lockList.collect { it.id.toString() } as Set
     Map checks = ((atomicState.quietLockChecks ?: [:]) as Map).findAll { k, v -> selected.contains(k.toString()) }
     List queue = ((atomicState.quietLockQueue ?: []) as List).findAll { selected.contains(it.toString()) }
+    // A queue still being worked keeps its timer (and its 20 s gap)
+    Boolean running = !queue.isEmpty()
     long t = now()
     int added = 0
     lockList.each { d ->
@@ -2143,7 +2178,8 @@ void queueQuietLocks() {
     atomicState.quietLockQueue = queue
     if (added) {
         log.info "SignalBricks Telemetry: checking ${added} quiet lock(s)"
-        runIn(1, 'quietLockCheckNext', [overwrite: true])
+        // A running queue's next check stays at least 20 s away (re-arming never shortens the gap)
+        runIn(running ? QUIET_LOCK_CHECK_GAP_SECONDS : 1, 'quietLockCheckNext', [overwrite: true])
     }
 }
 
@@ -2151,9 +2187,14 @@ void queueQuietLocks() {
 void quietLockCheckNext() {
     List queue = ((atomicState.quietLockQueue ?: []) as List).collect { it.toString() }
     if (!queue) return
+    // Disconnected, or SignalBricks refused the last post: drop the queue
+    if (!state.sbToken || !isHttps(state.ingestUrl) || state.activityRejected) {
+        atomicState.quietLockQueue = []
+        return
+    }
     String id = queue.remove(0)
     atomicState.quietLockQueue = queue
-    def d = allLocks().find { it.id.toString() == id }
+    def d = quietLocks().find { it.id.toString() == id }
     if (d) {
         try {
             if (hasDeviceCommand(d, 'ping')) d.ping()
