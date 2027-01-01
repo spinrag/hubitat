@@ -33,7 +33,7 @@
 		},
 		{
 			"name": "SignalBricks Telemetry",
-			"description": "Sends lock, contact, temperature, humidity and battery events to SignalBricks; telemetry doesn't send lock PINs unless the off-by-default \"Include door codes\" setting is on (SignalBricks then keeps only a keyed hash). Optional, off-by-default lock code management for admin and managed codes, and lock and device control for the devices you select.",
+			"description": "Sends lock, contact, temperature, humidity and battery events to SignalBricks; telemetry doesn't send lock PINs unless the off-by-default \"Include door codes\" setting is on (SignalBricks then keeps only a keyed hash). Optional, off-by-default lock code management for admin and managed codes, and lock and device control for the devices you select. Checks quiet locks with a status read every few hours so SignalBricks can tell when one stops responding.",
 			"location": "https://raw.githubusercontent.com/spinrag/hubitat/main/signalbricksTelemetry/packageManifest.json",
 			"category": "Integrations",
 			"tags": ["Cloud", "Locks", "Doors & Windows", "Temperature & Humidity", "Monitoring"]

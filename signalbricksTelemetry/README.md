@@ -24,6 +24,7 @@ Highlights by version:
 - **1.9.5** the daily hub report includes the current state of the devices the app sends events for, so SignalBricks can correct a state whose event was lost.
 - **1.9.6** fixes "Failed to upgrade app" when updating to 1.9.5.
 - **1.9.7** when a slot shows only a lock's placeholder name (such as Code 14), the hub re-sends a code change by itself only while the slot still holds the code it had when the change was requested (or the new code). Otherwise the change fails, and SignalBricks checks the slot when you press Retry.
+- **1.10.0** every hour the app sends each device's last activity (ids and times only), so SignalBricks can tell when a lock or sensor stops responding. Locks quiet for 4 hours are checked with a ping (or refresh), at most once every 4 hours each.
 
 ## Requirements
 
@@ -151,6 +152,12 @@ Since 1.6.0 the app sends SignalBricks a short report about the hub once a day, 
 
 It never contains codes, code names or guest names. SignalBricks raises alerts from it, for example when a booking app's slots overlap the ones SignalBricks manages, a lock is jammed or low on battery, or the hub stops reporting. A report that fails is retried a few times, and the **Connection** section shows the error.
 
+## Device activity
+
+Since 1.10.0 the app sends SignalBricks each selected device's last activity on the hub every hour: the time the hub last heard anything from the device. Device ids and times only, no names or readings. SignalBricks uses it to tell you when a lock or sensor stops responding, even while its battery still reads full.
+
+A lock nobody uses can be quiet for days. So the app checks each lock selected under **Locks** (keypads from before 1.8.0 aren't) that has been quiet for 4 hours, with a ping (or a refresh when the driver has no ping), one lock every 20 seconds and at most once every 4 hours per lock. Locks whose driver has neither command aren't checked. The **Connection** section shows when the activity was last sent. If SignalBricks refuses it (token revoked, hub removed), the checks stop until a post is accepted again, or until Done or Reconnect.
+
 ## What SignalBricks may do (optional)
 
 Under **Devices**, pick each device once: **Locks**, sensors, and the devices SignalBricks may control. Every selected lock is managed. Under **What SignalBricks may do**, each feature has one switch, off by default:
@@ -228,9 +235,9 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) before opening an issue or pull reques
 
 ## Privacy
 
-- **By default, door codes (PINs) are never sent**, only the name of the code used. The app removes every code field from events before sending them, and the [daily hub report](#daily-hub-report) only counts occupied slots.
+- **By default, door codes (PINs) are never sent**, only the name of the code used. The app removes every code field from events before sending them, and the [daily hub report](#daily-hub-report) only counts occupied slots. The [device activity](#device-activity) carries device ids and times only.
 - **Include door codes (optional, off by default).** When you and your organization's admin both turn it on, SignalBricks keeps only a keyed hash of the code used. See [Door codes in telemetry](#door-codes-in-telemetry-optional).
-- **Control is opt-in.** SignalBricks changes codes only when door code management is on, and only for the locks and slots you allow; it controls devices only when lock or device control is on, and only those you select.
+- **Control is opt-in.** SignalBricks changes codes only when door code management is on, and only for the locks and slots you allow; it controls devices only when lock or device control is on, and only those you select. The one thing the app does on its own: it checks a selected lock that has been quiet for 4 hours with a status read (ping, or refresh when the driver has no ping), which locks or unlocks nothing.
 - **No shared secret.** Connect uses OAuth with PKCE, so the app stores no client secret. The hub's access token is replaced after every Connect and Reconnect.
 - Events go only to the SignalBricks ingestion address returned during Connect. Nothing is sent until the hub is connected.
 

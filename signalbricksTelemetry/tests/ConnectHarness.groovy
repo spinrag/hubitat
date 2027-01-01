@@ -48,8 +48,16 @@ abstract class HubitatStub extends Script {
     void href(Map m) {}
     Map render(Map m) { m }
     long now() { System.currentTimeMillis() }
-    void runIn(Number secs, String handler, Map opts = [:]) {}
-    void schedule(String cron, String handler) {}
+    List scheduled = []
+    // As on the hub: a runIn with overwrite replaces every job of that handler, a cron included
+    void runIn(Number secs, String handler, Map opts = [:]) {
+        if (opts?.overwrite != false) scheduled.removeAll { it.handler == handler }
+        scheduled << [kind: 'once', secs: secs, handler: handler]
+    }
+    void schedule(String cron, String handler) {
+        scheduled.removeAll { it.handler == handler && it.kind == 'cron' }
+        scheduled << [kind: 'cron', cron: cron, handler: handler]
+    }
     void unschedule(String handler = null) {}
     void subscribe(Object... args) {}
     void unsubscribe() {}
@@ -85,7 +93,7 @@ List secrets = []
 String INGEST_TOKEN = 'sbit_fakeingesttokenfakeingesttoken00'
 secrets << INGEST_TOKEN
 
-check('version is 1.9.7', app.appNameAndVersion() == 'SignalBricks Telemetry 1.9.7')
+check('version is 1.10.0', app.appNameAndVersion() == 'SignalBricks Telemetry 1.10.0')
 
 def callback = { Map p ->
     String before = app.state.accessToken
@@ -108,6 +116,8 @@ pages.connected = result.data
 check('connected: token exchange with the code and the verifier', app.http.size() == 1 && new JsonSlurper().parseText(app.http[0].body).code == 'fake-auth-code-1')
 check('connected: state connected, verifier single use', app.state.sbToken == INGEST_TOKEN && app.state.pkceVerifier == null && !app.state.lastError)
 check('connected: html 200', result.contentType == 'text/html' && result.status == 200)
+check('connected: hourly device activity scheduled, and one post shortly',
+    app.scheduled.any { it.kind == 'cron' && it.handler == 'activityCheck' } && app.scheduled.any { it.kind == 'once' && it.handler == 'activityCheckSoon' && it.secs == 90 })
 
 // --- Connection failed: the exchange returns an error ---
 app.http.clear()
@@ -142,7 +152,7 @@ headlines.each { k, h ->
     String html = pages[k]
     String status = k == 'connected' ? 'ok' : 'err'
     check("page ${k}: title and headline '${h}' with its marker", html.contains("<title>SignalBricks Telemetry: ${h}</title>") && html.contains("<main class=\"${status}\">") && html =~ /<h1><span class="mark"[^>]*>[^<]+<\/span>${h}<\/h1>/)
-    check("page ${k}: app name and version", html.contains('<p class="app">SignalBricks Telemetry 1.9.7</p>'))
+    check("page ${k}: app name and version", html.contains('<p class="app">SignalBricks Telemetry 1.10.0</p>'))
     check("page ${k}: inline CSS only, light and dark, wraps long text", html.contains('<style>') && html.contains('prefers-color-scheme:dark') && html.contains('overflow-wrap:anywhere') && !(html =~ /<script|<link|<img|@import|url\(|src=/))
     check("page ${k}: no back link (it opened in its own window); says to close it and return to the app", !html.contains('<a ') && !html.contains('installedapp') && !html.contains('Back to the app') &&
         html.contains("If this window doesn't close, close it yourself and return to the app; it's still open in your other tab."))
